@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.plantmoniter_neon.twa",
+        "sha256_cert_fingerprints": ["8E:0C:ED:C7:DB:1C:15:68:84:57:27:AC:21:D8:AD:E7:AD:05:B4:CC:96:B6:AB:30:9B:21:58:F3:A9:EA:04:59"]
+      }
+    }]
