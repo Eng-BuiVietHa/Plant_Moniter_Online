@@ -310,11 +310,6 @@ html, body {
   gap: 12px;
 }
 
-.soil-raw {
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
 /* ==========================================
    4. CỤM NÚT ĐIỀU KHIỂN ĐỒNG BỘ TONE MÀU
    ========================================== */
@@ -345,33 +340,26 @@ html, body {
   border-color: rgba(132, 204, 22, 0.32);
 }
 
-.soil-control-heading {
+.pump-control-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.soil-mode-label {
-  color: var(--soil-primary);
+.pump-mode-label {
+  color: var(--temp-primary);
   font-size: 12px;
   font-weight: 700;
+}
+
+.soil-control-group .pump-mode-label {
+  color: var(--soil-primary);
 }
 
 .btn-soil-settings {
   background: var(--soil-bg);
   border-color: rgba(132, 204, 22, 0.35);
   color: var(--soil-primary);
-}
-
-.settings-icon {
-  font-size: 19px;
-  line-height: 1;
-}
-
-.soil-control-hint {
-  color: var(--text-muted);
-  font-size: 11.5px;
-  line-height: 1.45;
 }
 
 .mode-grid {
@@ -497,22 +485,6 @@ html, body {
   color: var(--text-main);
 }
 
-.analytics-subtitle {
-  font-size: 12.5px;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-
-.point-chip {
-  background: var(--surface-tint);
-  color: var(--temp-primary);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
 .analytics-avg-bar {
   background: var(--surface-tint);
   border-radius: 14px;
@@ -630,12 +602,12 @@ html, body {
   animation: modalPop 0.2s ease-out;
 }
 
-.soil-modal-card {
+.settings-modal-card {
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
 }
 
-.soil-modal-badge {
+.settings-modal-badge {
   display: grid;
   place-items: center;
   background: var(--soil-bg);
@@ -644,14 +616,14 @@ html, body {
   font-weight: 800;
 }
 
-.soil-form-grid {
+.settings-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   margin-top: 14px;
 }
 
-.soil-form-grid label {
+.settings-form-grid label {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -660,7 +632,7 @@ html, body {
   font-weight: 700;
 }
 
-.soil-form-grid input {
+.settings-form-grid input {
   width: 100%;
   min-width: 0;
   height: 42px;
@@ -673,26 +645,19 @@ html, body {
   font-size: 14px;
 }
 
-.soil-form-grid input:focus {
+.settings-form-grid input:focus {
   outline: 2px solid rgba(132, 204, 22, 0.28);
   border-color: var(--soil-line);
 }
 
-.soil-form-help {
-  margin-top: 6px;
-  color: var(--text-muted);
-  font-size: 10.5px;
-  line-height: 1.4;
-}
-
-.soil-form-error {
+.settings-form-error {
   margin: 10px 0;
   color: #b91c1c;
   font-size: 12px;
   font-weight: 600;
 }
 
-.soil-modal-actions {
+.settings-modal-actions {
   margin-top: 16px;
 }
 
@@ -741,84 +706,14 @@ html, body {
   color: var(--text-main);
 }
 
-.modal-desc {
-  margin-top: 8px;
-  margin-bottom: 18px;
-  font-size: 13.5px;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-.time-picker-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14px;
-}
-
 .picker-label {
   font-size: 15.5px;
   font-weight: 600;
   color: var(--text-main);
 }
 
-.spinners-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.spinner-box {
-  background: var(--surface-tint);
-  border-radius: 16px;
-  padding: 4px 6px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  border: 1.5px solid transparent;
-  transition: all 0.2s ease;
-}
-
-.spinner-box.active {
-  background: #ffffff;
-  border-color: #34d399;
-  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.16);
-}
-
-.spin-arrow {
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 11px;
-  padding: 4px 14px;
-  cursor: pointer;
-}
-
-.spin-arrow:active {
-  color: var(--temp-primary);
-  transform: scale(1.2);
-}
-
-.spin-digit {
-  min-width: 52px;
-  padding: 5px 8px;
-  border-radius: 10px;
-  background: #ffffff;
-  font-size: 21px;
-  font-weight: 800;
-  text-align: center;
-  color: var(--text-main);
-}
-
-.spinner-box.active .spin-digit {
-  background: var(--temp-bg);
-  color: var(--temp-primary);
-}
-
-.colon-sep {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--text-muted);
+.time-grid {
+  margin-top: 18px;
 }
 
 .toggle-row {

@@ -55,12 +55,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const connTextEl = document.getElementById("connection-text");
   const pumpBadgeEl = document.getElementById("pump-badge");
   const pumpTextEl = document.getElementById("pump-text");
+  const climateModeLabelEl = document.getElementById("climate-mode-label");
   const treeMascotEl = document.getElementById("tree-mascot");
 
   const tempEl = document.getElementById("temp-value");
   const humiEl = document.getElementById("humi-value");
   const soilEl = document.getElementById("soil-value");
-  const soilRawEl = document.getElementById("soil-raw-label");
 
   const modeButtons = document.querySelectorAll('.ctrl-btn[data-pump-mode="climate"][data-mode]');
   const soilModeButtons = document.querySelectorAll('.ctrl-btn[data-pump-mode="soil"][data-mode]');
@@ -72,12 +72,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnCancelTimer = document.getElementById("btn-cancel-timer");
   const btnSaveTimer = document.getElementById("btn-save-timer");
   const timerEnabledInput = document.getElementById("timer-enabled");
+  const climateTempThresholdInput = document.getElementById("climate-temp-threshold");
+  const climateHumiThresholdInput = document.getElementById("climate-humi-threshold");
+  const timerStartTimeInput = document.getElementById("timer-start-time");
+  const timerEndTimeInput = document.getElementById("timer-end-time");
+  const timerSettingsError = document.getElementById("timer-settings-error");
 
   const soilPumpBadgeEl = document.getElementById("soil-pump-badge");
   const soilPumpTextEl = document.getElementById("soil-pump-text");
   const soilModeLabelEl = document.getElementById("soil-mode-label");
   const soilTimerBadgeEl = document.getElementById("soil-timer-badge");
-  const soilControlHintEl = document.getElementById("soil-control-hint");
   const btnSoilSettings = document.getElementById("btn-soil-settings");
   const soilSettingsModal = document.getElementById("soil-settings-modal");
   const btnCloseSoilModal = document.getElementById("btn-close-soil-modal");
@@ -86,8 +90,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const soilSettingsError = document.getElementById("soil-settings-error");
   const soilStartBelowInput = document.getElementById("soil-start-below");
   const soilStopAboveInput = document.getElementById("soil-stop-above");
-  const soilRawDryInput = document.getElementById("soil-raw-dry");
-  const soilRawWetInput = document.getElementById("soil-raw-wet");
   const soilTimerEnabledInput = document.getElementById("soil-timer-enabled");
   const soilStartTimeInput = document.getElementById("soil-start-time");
   const soilEndTimeInput = document.getElementById("soil-end-time");
@@ -123,7 +125,10 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     pumpBadgeEl.classList.toggle("running", state.relayOn);
-    pumpTextEl.textContent = state.relayOn ? "Bơm GPIO18: Đang chạy" : "Bơm GPIO18: Đang tắt";
+    pumpTextEl.textContent = state.relayOn ? "Phun sương: Đang chạy" : "Phun sương: Đang tắt";
+    climateModeLabelEl.textContent = state.mode === "auto"
+      ? "Đang tự động"
+      : state.mode === "manual" ? "Bật tay" : "Đang tắt";
     treeMascotEl.classList.toggle("active-breeze", state.relayOn);
 
     soilPumpBadgeEl.classList.toggle("running", state.soilPump.relayOn);
@@ -143,18 +148,12 @@ document.addEventListener("DOMContentLoaded", () => {
       timerBadgeText.classList.add("hidden");
     }
 
-    document.getElementById("limits-text").textContent =
-      `Bơm hiện tại: ≥ ${state.tempThreshold.toFixed(1)}°C · ≤ ${state.humiThreshold.toFixed(1)}% | Tưới: bật ≤ ${state.soilPump.startBelowPct.toFixed(0)}%, tắt ≥ ${state.soilPump.stopAbovePct.toFixed(0)}%`;
-
     if (state.soilPump.timerEnabled) {
       soilTimerBadgeEl.textContent = `${state.soilPump.startTime} – ${state.soilPump.endTime}`;
       soilTimerBadgeEl.classList.remove("hidden");
     } else {
       soilTimerBadgeEl.classList.add("hidden");
     }
-    soilControlHintEl.textContent = state.soilPump.timerEnabled
-      ? `Auto tưới khi đất ≤ ${state.soilPump.startBelowPct}% và chỉ trong lịch ${state.soilPump.startTime}–${state.soilPump.endTime}; dừng khi ≥ ${state.soilPump.stopAbovePct}%.`
-      : `Auto tưới khi đất ≤ ${state.soilPump.startBelowPct}%, dừng khi ≥ ${state.soilPump.stopAbovePct}%.`;
   }
 
   // ============================================================
@@ -230,10 +229,6 @@ document.addEventListener("DOMContentLoaded", () => {
     humiEl.textContent = latest.humidity !== null && latest.humidity !== undefined && Number.isFinite(Number(latest.humidity))
       ? Number(latest.humidity).toFixed(1) : "--";
     soilEl.textContent = latestSoil ? Number(latestSoil.soil_moisture_pct).toFixed(0) : "--";
-    soilRawEl.textContent = latestSoil && Number.isFinite(Number(latestSoil.soil_raw))
-      ? `ADC: ${Number(latestSoil.soil_raw)}`
-      : "ADC: --";
-
     const average = (values) => values.length
       ? (values.reduce((total, value) => total + value, 0) / values.length).toFixed(1)
       : "--";
@@ -242,8 +237,6 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("avg-soil").textContent = soils.length
       ? `${average(soils)}%`
       : "--%";
-    document.getElementById("point-count").textContent = `${logs.length} điểm`;
-
     const renderRange = (values, minId, maxId, suffix, decimals = 1) => {
       document.getElementById(minId).textContent = values.length
         ? `${Math.min(...values).toFixed(decimals)}${suffix}` : `--${suffix}`;
@@ -278,35 +271,22 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ============================================================
-  // 5. POPUP HẸN GIỜ MỖI NGÀY
+  // 5. CÀI ĐẶT PHUN SƯƠNG
   // ============================================================
   function renderTimerInputs() {
-    document.getElementById("start-hour").textContent = pad2(state.timer.startHour);
-    document.getElementById("start-min").textContent = pad2(state.timer.startMin);
-    document.getElementById("end-hour").textContent = pad2(state.timer.endHour);
-    document.getElementById("end-min").textContent = pad2(state.timer.endMin);
+    climateTempThresholdInput.value = state.tempThreshold;
+    climateHumiThresholdInput.value = state.humiThreshold;
+    timerStartTimeInput.value = `${pad2(state.timer.startHour)}:${pad2(state.timer.startMin)}`;
+    timerEndTimeInput.value = `${pad2(state.timer.endHour)}:${pad2(state.timer.endMin)}`;
     timerEnabledInput.checked = state.timer.enabled;
+    timerSettingsError.textContent = "";
+    timerSettingsError.classList.add("hidden");
   }
 
-  document.querySelectorAll(".spinner-box").forEach((box) => {
-    const field = box.dataset.field;
-    const maxVal = field.includes("Hour") ? 23 : 59;
-
-    const activateBox = () => {
-      document.querySelectorAll(".spinner-box").forEach((b) => b.classList.remove("active"));
-      box.classList.add("active");
-    };
-
-    box.querySelector(".up").addEventListener("click", () => {
-      activateBox();
-      state.timer[field] = state.timer[field] + 1 > maxVal ? 0 : state.timer[field] + 1;
-      renderTimerInputs();
-    });
-
-    box.querySelector(".down").addEventListener("click", () => {
-      activateBox();
-      state.timer[field] = state.timer[field] - 1 < 0 ? maxVal : state.timer[field] - 1;
-      renderTimerInputs();
+  [climateTempThresholdInput, climateHumiThresholdInput, timerStartTimeInput, timerEndTimeInput].forEach((input) => {
+    input.addEventListener("input", () => {
+      timerSettingsError.textContent = "";
+      timerSettingsError.classList.add("hidden");
     });
   });
 
@@ -322,11 +302,51 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target === timerModal) closeModal();
   });
 
+  function syncSoilThresholdBounds(changedField = "") {
+    let startBelow = soilStartBelowInput.valueAsNumber;
+    let stopAbove = soilStopAboveInput.valueAsNumber;
+
+    if (changedField === "start" && Number.isFinite(startBelow)) {
+      startBelow = Math.max(0, Math.min(99, Math.trunc(startBelow)));
+      soilStartBelowInput.value = String(startBelow);
+      if (Number.isFinite(stopAbove) && stopAbove <= startBelow) {
+        stopAbove = Math.min(100, startBelow + 1);
+        soilStopAboveInput.value = String(stopAbove);
+      }
+    } else if (changedField === "stop" && Number.isFinite(stopAbove)) {
+      stopAbove = Math.max(1, Math.min(100, Math.trunc(stopAbove)));
+      soilStopAboveInput.value = String(stopAbove);
+      if (Number.isFinite(startBelow) && startBelow >= stopAbove) {
+        startBelow = Math.max(0, stopAbove - 1);
+        soilStartBelowInput.value = String(startBelow);
+      }
+    }
+
+    startBelow = soilStartBelowInput.valueAsNumber;
+    stopAbove = soilStopAboveInput.valueAsNumber;
+    soilStartBelowInput.min = "0";
+    soilStartBelowInput.max = Number.isFinite(stopAbove)
+      ? String(Math.max(0, stopAbove - 1))
+      : "99";
+    soilStopAboveInput.min = Number.isFinite(startBelow)
+      ? String(Math.min(100, startBelow + 1))
+      : "1";
+    soilStopAboveInput.max = "100";
+  }
+
+  soilStartBelowInput.addEventListener("input", () => {
+    syncSoilThresholdBounds("start");
+    soilSettingsError.classList.add("hidden");
+  });
+  soilStopAboveInput.addEventListener("input", () => {
+    syncSoilThresholdBounds("stop");
+    soilSettingsError.classList.add("hidden");
+  });
+
   function renderSoilSettingsInputs() {
     soilStartBelowInput.value = state.soilPump.startBelowPct;
     soilStopAboveInput.value = state.soilPump.stopAbovePct;
-    soilRawDryInput.value = state.soilPump.rawDry;
-    soilRawWetInput.value = state.soilPump.rawWet;
+    syncSoilThresholdBounds();
     soilTimerEnabledInput.checked = state.soilPump.timerEnabled;
     soilStartTimeInput.value = state.soilPump.startTime;
     soilEndTimeInput.value = state.soilPump.endTime;
@@ -346,21 +366,14 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   btnSaveSoilSettings.addEventListener("click", async () => {
-    const startBelowPct = Number(soilStartBelowInput.value);
-    const stopAbovePct = Number(soilStopAboveInput.value);
-    const rawDry = Number(soilRawDryInput.value);
-    const rawWet = Number(soilRawWetInput.value);
+    const startBelowPct = soilStartBelowInput.valueAsNumber;
+    const stopAbovePct = soilStopAboveInput.valueAsNumber;
     const startTime = soilStartTimeInput.value;
     const endTime = soilEndTimeInput.value;
-    if (!Number.isFinite(startBelowPct) || !Number.isFinite(stopAbovePct) ||
-        startBelowPct < 0 || stopAbovePct > 100 || startBelowPct >= stopAbovePct) {
-      soilSettingsError.textContent = "Ngưỡng phải nằm trong 0–100% và ngưỡng tắt phải cao hơn ngưỡng bật.";
-      soilSettingsError.classList.remove("hidden");
-      return;
-    }
-    if (!Number.isInteger(rawDry) || !Number.isInteger(rawWet) ||
-        rawDry < 0 || rawDry > 4095 || rawWet < 0 || rawWet > 4095 || rawDry === rawWet) {
-      soilSettingsError.textContent = "Hai giá trị ADC hiệu chuẩn phải khác nhau và nằm trong khoảng 0–4095.";
+    if (!Number.isInteger(startBelowPct) || !Number.isInteger(stopAbovePct) ||
+        startBelowPct < 0 || startBelowPct > 99 || stopAbovePct < 1 ||
+        stopAbovePct > 100 || startBelowPct >= stopAbovePct) {
+      soilSettingsError.textContent = "Ngưỡng bật phải thấp hơn ngưỡng tắt.";
       soilSettingsError.classList.remove("hidden");
       return;
     }
@@ -373,8 +386,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
     state.soilPump.startBelowPct = startBelowPct;
     state.soilPump.stopAbovePct = stopAbovePct;
-    state.soilPump.rawDry = rawDry;
-    state.soilPump.rawWet = rawWet;
     state.soilPump.timerEnabled = soilTimerEnabledInput.checked;
     state.soilPump.startTime = startTime;
     state.soilPump.endTime = endTime;
@@ -383,8 +394,6 @@ document.addEventListener("DOMContentLoaded", () => {
     await updateDeviceStateOnCloud({
       soil_start_below_pct: startBelowPct,
       soil_stop_above_pct: stopAbovePct,
-      soil_raw_dry: rawDry,
-      soil_raw_wet: rawWet,
       soil_timer_enabled: state.soilPump.timerEnabled,
       soil_start_time: startTime,
       soil_end_time: endTime
@@ -441,14 +450,36 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   btnSaveTimer.addEventListener("click", async () => {
+    const tempThreshold = climateTempThresholdInput.valueAsNumber;
+    const humiThreshold = climateHumiThresholdInput.valueAsNumber;
+    const startStr = timerStartTimeInput.value;
+    const endStr = timerEndTimeInput.value;
+    const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+    if (!Number.isFinite(tempThreshold) || tempThreshold < 0 || tempThreshold > 50 ||
+        !Number.isFinite(humiThreshold) || humiThreshold < 0 || humiThreshold > 100) {
+      timerSettingsError.textContent = "Nhiệt độ cần từ 0 đến 50°C, độ ẩm không khí từ 0 đến 100%.";
+      timerSettingsError.classList.remove("hidden");
+      return;
+    }
+
+    if (!timePattern.test(startStr) || !timePattern.test(endStr)) {
+      timerSettingsError.textContent = "Hãy chọn giờ bắt đầu và giờ kết thúc.";
+      timerSettingsError.classList.remove("hidden");
+      return;
+    }
+
+    state.tempThreshold = tempThreshold;
+    state.humiThreshold = humiThreshold;
+    [state.timer.startHour, state.timer.startMin] = startStr.split(":").map(Number);
+    [state.timer.endHour, state.timer.endMin] = endStr.split(":").map(Number);
     state.timer.enabled = timerEnabledInput.checked;
     closeModal();
     renderDeviceStateUI();
 
-    const startStr = `${pad2(state.timer.startHour)}:${pad2(state.timer.startMin)}`;
-    const endStr = `${pad2(state.timer.endHour)}:${pad2(state.timer.endMin)}`;
-
     await updateDeviceStateOnCloud({
+      temp_threshold: tempThreshold,
+      humi_threshold: humiThreshold,
       timer_enabled: state.timer.enabled,
       start_time: startStr,
       end_time: endStr

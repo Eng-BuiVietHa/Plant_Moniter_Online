@@ -125,13 +125,11 @@
               </svg>
             </div>
             <span class="sensor-label">Độ ẩm đất</span>
-            <span class="soil-sensor-status is-unknown" id="soil-sensor-status" role="status" aria-live="polite" title="Đang chờ dữ liệu cảm biến">Đang kiểm tra</span>
           </div>
           <div class="soil-reading-row">
             <div class="sensor-reading soil-color">
               <strong id="soil-value">--</strong><span>%</span>
             </div>
-            <small class="soil-raw" id="soil-raw-label">ADC: --</small>
           </div>
         </div>
       </section>
@@ -141,9 +139,7 @@
         <div class="analytics-header">
           <div>
             <h2 class="analytics-title">Biểu đồ theo dõi</h2>
-            <p class="analytics-subtitle" id="limits-text">Ngưỡng tự động: ≥ 30.0°C · ≤ 45.0%</p>
           </div>
-          <span class="point-chip" id="point-count">0 điểm</span>
         </div>
 
         <div class="analytics-avg-bar">
@@ -158,7 +154,7 @@
         <!-- Đồ thị Nhiệt độ -->
         <div class="sparkline-box">
           <div class="sparkline-head">
-            <span>Nhiệt độ (10 lần đo)</span>
+            <span>Nhiệt độ</span>
             <span class="sparkline-range">
               <span id="temp-min-label">--°</span> – <strong class="temp-color" id="temp-max-label">--°</strong>
             </span>
@@ -169,7 +165,7 @@
         <!-- Đồ thị Độ ẩm -->
         <div class="sparkline-box">
           <div class="sparkline-head">
-            <span>Độ ẩm (10 lần đo)</span>
+            <span>Độ ẩm</span>
             <span class="sparkline-range">
               <span id="humi-min-label">--%</span> – <strong class="humi-color" id="humi-max-label">--%</strong>
             </span>
@@ -179,7 +175,7 @@
 
         <div class="sparkline-box">
           <div class="sparkline-head">
-            <span>Độ ẩm đất (10 lần đo)</span>
+            <span>Độ ẩm đất</span>
             <span class="sparkline-range">
               <span id="soil-min-label">--%</span> – <strong class="soil-color" id="soil-max-label">--%</strong>
             </span>
@@ -196,7 +192,10 @@
   <!-- 5. CỤM ĐIỀU KHIỂN CHẾ ĐỘ & HẸN GIỜ -->
       <section class="controls-panel">
         <div class="pump-control-group">
-        <h2 class="control-group-title">Bơm môi trường · GPIO18</h2>
+        <div class="pump-control-heading">
+          <h2 class="control-group-title">Phun sương</h2>
+          <span class="pump-mode-label" id="climate-mode-label">Đang tắt</span>
+        </div>
         <div class="mode-grid">
           <button type="button" class="ctrl-btn btn-auto" data-pump-mode="climate" data-mode="auto">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -210,7 +209,7 @@
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"></path>
             </svg>
-            <span>Làm mát</span>
+            <span>Bật tay</span>
           </button>
         </div>
 
@@ -222,7 +221,7 @@
               <path d="M12 7v5l3 2"></path>
             </svg>
             <span class="timer-btn-label">
-              <span>Hẹn giờ mỗi ngày</span>
+              <span>Cài đặt phun sương</span>
               <small id="timer-badge-text" class="timer-sub-badge hidden">06:30 - 07:00</small>
             </span>
           </button>
@@ -237,32 +236,51 @@
         </div>
         </div>
         <div class="pump-control-group soil-control-group">
-          <div class="soil-control-heading">
-            <h2 class="control-group-title">Bơm tưới · GPIO27</h2>
-            <span class="soil-mode-label" id="soil-mode-label">Đang tắt</span>
+          <div class="pump-control-heading">
+            <h2 class="control-group-title">Bơm tưới</h2>
+            <span class="pump-mode-label" id="soil-mode-label">Đang tắt</span>
           </div>
           <div class="mode-grid">
-            <button type="button" class="ctrl-btn btn-auto" data-pump-mode="soil" data-mode="auto">Tự động</button>
-            <button type="button" class="ctrl-btn btn-cool" data-pump-mode="soil" data-mode="manual">Bật tay</button>
+            <button type="button" class="ctrl-btn btn-auto" data-pump-mode="soil" data-mode="auto">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+              <span>Tự động</span>
+            </button>
+            <button type="button" class="ctrl-btn btn-cool" data-pump-mode="soil" data-mode="manual">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22a7 7 0 0 0 7-7c0-4-7-13-7-13S5 11 5 15a7 7 0 0 0 7 7Z"></path>
+              </svg>
+              <span>Bật tay</span>
+            </button>
           </div>
           <div class="secondary-actions">
             <button type="button" class="ctrl-btn btn-soil-settings" id="btn-soil-settings">
-              <span class="settings-icon" aria-hidden="true">⚙</span>
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
               <span class="timer-btn-label">
                 <span>Cài đặt tưới</span>
                 <small id="soil-timer-badge" class="timer-sub-badge hidden"></small>
               </span>
             </button>
-            <button type="button" class="ctrl-btn btn-off active" data-pump-mode="soil" data-mode="off">Tắt</button>
+            <button type="button" class="ctrl-btn btn-off active" data-pump-mode="soil" data-mode="off">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                <line x1="12" y1="2" x2="12" y2="12"></line>
+              </svg>
+              <span>Tắt</span>
+            </button>
           </div>
-          <p class="soil-control-hint" id="soil-control-hint">Auto: bật khi đất ≤ 30%, tắt khi ≥ 45%.</p>
         </div>
       </section>
     </main>
   </div>
-  <!-- 6. POPUP CÀI ĐẶT HẸN GIỜ MỖI NGÀY -->
+  <!-- 6. POPUP CÀI ĐẶT PHUN SƯƠNG -->
   <div class="modal-backdrop hidden" id="timer-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-card">
+    <div class="modal-card settings-modal-card">
       <button type="button" class="modal-close-btn" id="btn-close-modal" aria-label="Đóng">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -271,7 +289,7 @@
       </button>
 
       <div class="modal-header">
-        <div class="alarm-badge">
+        <div class="alarm-badge settings-modal-badge">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="13" r="8"></circle>
             <path d="M12 9v4l2.5 1.5"></path>
@@ -279,54 +297,37 @@
             <path d="M22 6l-3-3"></path>
           </svg>
         </div>
-        <h2 id="modal-title">Hẹn giờ mỗi ngày</h2>
+        <h2 id="modal-title">Cài đặt phun sương</h2>
       </div>
 
-      <p class="modal-desc">Cài đặt khung giờ tự động bật máy bơm hàng ngày</p>
-
-      <div class="time-picker-row">
-        <span class="picker-label">Giờ bắt đầu</span>
-        <div class="spinners-group">
-          <div class="spinner-box active" data-field="startHour">
-            <button type="button" class="spin-arrow up" aria-label="Tăng giờ bắt đầu">▲</button>
-            <div class="spin-digit" id="start-hour">06</div>
-            <button type="button" class="spin-arrow down" aria-label="Giảm giờ bắt đầu">▼</button>
-          </div>
-          <span class="colon-sep">:</span>
-          <div class="spinner-box" data-field="startMin">
-            <button type="button" class="spin-arrow up" aria-label="Tăng phút bắt đầu">▲</button>
-            <div class="spin-digit" id="start-min">30</div>
-            <button type="button" class="spin-arrow down" aria-label="Giảm phút bắt đầu">▼</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="time-picker-row">
-        <span class="picker-label">Giờ kết thúc</span>
-        <div class="spinners-group">
-          <div class="spinner-box" data-field="endHour">
-            <button type="button" class="spin-arrow up" aria-label="Tăng giờ kết thúc">▲</button>
-            <div class="spin-digit" id="end-hour">07</div>
-            <button type="button" class="spin-arrow down" aria-label="Giảm giờ kết thúc">▼</button>
-          </div>
-          <span class="colon-sep">:</span>
-          <div class="spinner-box" data-field="endMin">
-            <button type="button" class="spin-arrow up" aria-label="Tăng phút kết thúc">▲</button>
-            <div class="spin-digit" id="end-min">00</div>
-            <button type="button" class="spin-arrow down" aria-label="Giảm phút kết thúc">▼</button>
-          </div>
-        </div>
+      <div class="settings-form-grid">
+        <label>Bật khi nhiệt độ đạt (°C)
+          <input type="number" id="climate-temp-threshold" min="0" max="50" step="0.1" required />
+        </label>
+        <label>Bật khi độ ẩm không khí thấp (%)
+          <input type="number" id="climate-humi-threshold" min="0" max="100" step="1" required />
+        </label>
       </div>
 
       <div class="toggle-row">
-        <span class="picker-label">Kích hoạt hẹn giờ</span>
+        <span class="picker-label">Chạy theo lịch mỗi ngày</span>
         <label class="ios-switch">
           <input type="checkbox" id="timer-enabled" checked />
           <span class="ios-slider"></span>
         </label>
       </div>
 
-      <div class="modal-actions">
+      <div class="settings-form-grid time-grid">
+        <label>Giờ bắt đầu
+          <input type="time" id="timer-start-time" value="06:30" required />
+        </label>
+        <label>Giờ kết thúc
+          <input type="time" id="timer-end-time" value="07:00" required />
+        </label>
+      </div>
+
+      <p class="settings-form-error hidden" id="timer-settings-error" role="alert"></p>
+      <div class="modal-actions settings-modal-actions">
         <button type="button" class="modal-btn btn-cancel" id="btn-cancel-timer">Hủy</button>
         <button type="button" class="modal-btn btn-save" id="btn-save-timer">Lưu cài đặt</button>
       </div>
@@ -334,7 +335,7 @@
   </div>
 
   <div class="modal-backdrop hidden" id="soil-settings-modal" role="dialog" aria-modal="true" aria-labelledby="soil-modal-title">
-    <div class="modal-card soil-modal-card">
+    <div class="modal-card settings-modal-card">
       <button type="button" class="modal-close-btn" id="btn-close-soil-modal" aria-label="Đóng">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
           <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -342,30 +343,17 @@
         </svg>
       </button>
       <div class="modal-header">
-        <div class="alarm-badge soil-modal-badge">%</div>
+        <div class="alarm-badge settings-modal-badge">%</div>
         <h2 id="soil-modal-title">Cài đặt máy bơm tưới</h2>
       </div>
-      <p class="modal-desc">Auto chỉ tưới khi đất khô và đang trong khung giờ đã bật.</p>
-
-      <div class="soil-form-grid">
+      <div class="settings-form-grid">
         <label>Ngưỡng bật khi đất khô (%)
-          <input type="number" id="soil-start-below" min="0" max="100" step="1" />
+          <input type="number" id="soil-start-below" min="0" max="99" step="1" />
         </label>
         <label>Ngưỡng tắt khi đất đủ ẩm (%)
-          <input type="number" id="soil-stop-above" min="0" max="100" step="1" />
+          <input type="number" id="soil-stop-above" min="1" max="100" step="1" />
         </label>
       </div>
-      <p class="soil-form-help">Ngưỡng tắt phải cao hơn ngưỡng bật để tránh relay đóng/ngắt liên tục.</p>
-
-      <div class="soil-form-grid calibration-grid">
-        <label>ADC khi cảm biến khô
-          <input type="number" id="soil-raw-dry" min="0" max="4095" step="1" />
-        </label>
-        <label>ADC khi cảm biến ướt
-          <input type="number" id="soil-raw-wet" min="0" max="4095" step="1" />
-        </label>
-      </div>
-      <p class="soil-form-help">Đặt đầu dò lần lượt ở đất khô và đất ướt, xem số ADC trên dashboard/Serial rồi nhập vào đây.</p>
 
       <div class="toggle-row">
         <span class="picker-label">Giới hạn tưới theo lịch mỗi ngày</span>
@@ -374,7 +362,7 @@
           <span class="ios-slider"></span>
         </label>
       </div>
-      <div class="soil-form-grid time-grid">
+      <div class="settings-form-grid time-grid">
         <label>Bắt đầu
           <input type="time" id="soil-start-time" value="06:30" />
         </label>
@@ -382,8 +370,8 @@
           <input type="time" id="soil-end-time" value="07:00" />
         </label>
       </div>
-      <p class="soil-form-error hidden" id="soil-settings-error"></p>
-      <div class="modal-actions soil-modal-actions">
+      <p class="settings-form-error hidden" id="soil-settings-error"></p>
+      <div class="modal-actions settings-modal-actions">
         <button type="button" class="modal-btn btn-cancel" id="btn-cancel-soil-settings">Hủy</button>
         <button type="button" class="modal-btn btn-save" id="btn-save-soil-settings">Lưu cài đặt</button>
       </div>
