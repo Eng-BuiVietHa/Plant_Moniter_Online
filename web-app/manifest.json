@@ -1,7 +1,7 @@
 {
   "id": "./index.html",
-  "name": "Plant Moniter",
-  "short_name": "Plant Moniter",
+  "name": "Plant Monitor",
+  "short_name": "Plant Monitor",
   "description": "Hệ thống giám sát nhiệt độ, độ ẩm và điều khiển máy bơm tưới cây IoT thời gian thực",
   "start_url": "./index.html",
   "display": "standalone",

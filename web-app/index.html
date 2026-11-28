@@ -48,7 +48,11 @@
           </div>
           <div class="pump-pill" id="pump-badge">
             <span class="pump-dot"></span>
-            <span id="pump-text">Bơm: Đang tắt</span>
+            <span id="pump-text">Bơm GPIO18: Đang tắt</span>
+          </div>
+          <div class="pump-pill soil-pump-pill" id="soil-pump-badge">
+            <span class="pump-dot"></span>
+            <span id="soil-pump-text">Bơm tưới: Đang tắt</span>
           </div>
         </div>
       </header>
@@ -111,6 +115,24 @@
             <strong id="humi-value">--</strong><span>%</span>
           </div>
         </div>
+
+        <div class="sensor-card soil-card">
+          <div class="sensor-card-top">
+            <div class="sensor-icon-badge soil-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 21c4.4-2.4 7-5.4 7-9.2A7 7 0 0 0 5 11.8C5 15.6 7.6 18.6 12 21Z"/>
+                <path d="M12 20c0-4 1.2-7 4.5-9"/>
+              </svg>
+            </div>
+            <span class="sensor-label">Độ ẩm đất</span>
+          </div>
+          <div class="soil-reading-row">
+            <div class="sensor-reading soil-color">
+              <strong id="soil-value">--</strong><span>%</span>
+            </div>
+            <small class="soil-raw" id="soil-raw-label">ADC: --</small>
+          </div>
+        </div>
       </section>
 
       <!-- 4. THẺ ĐỒ THỊ BIẾN THIÊN (ĐỒNG BỘ TONE SÁNG) -->
@@ -126,9 +148,9 @@
         <div class="analytics-avg-bar">
           <span class="avg-label">Trung bình gần nhất:</span>
           <div class="avg-values">
-            <strong class="temp-color" id="avg-temp">--°C</strong>
-            <span class="dot-sep">·</span>
-            <strong class="humi-color" id="avg-humi">--%</strong>
+            <div class="avg-metric"><small>Nhiệt độ</small><strong class="temp-color" id="avg-temp">--°C</strong></div>
+            <div class="avg-metric"><small>Ẩm không khí</small><strong class="humi-color" id="avg-humi">--%</strong></div>
+            <div class="avg-metric"><small>Ẩm đất</small><strong class="soil-color" id="avg-soil">--%</strong></div>
           </div>
         </div>
 
@@ -154,6 +176,16 @@
           <div class="sparkline-canvas" id="humi-sparkline"></div>
         </div>
 
+        <div class="sparkline-box">
+          <div class="sparkline-head">
+            <span>Độ ẩm đất (10 lần đo)</span>
+            <span class="sparkline-range">
+              <span id="soil-min-label">--%</span> – <strong class="soil-color" id="soil-max-label">--%</strong>
+            </span>
+          </div>
+          <div class="sparkline-canvas" id="soil-sparkline"></div>
+        </div>
+
         <div class="analytics-footer">
           <span id="oldest-time-label">Trước đó</span>
           <span id="newest-time-label">Mới nhất</span>
@@ -162,8 +194,10 @@
       
   <!-- 5. CỤM ĐIỀU KHIỂN CHẾ ĐỘ & HẸN GIỜ -->
       <section class="controls-panel">
+        <div class="pump-control-group">
+        <h2 class="control-group-title">Bơm môi trường · GPIO18</h2>
         <div class="mode-grid">
-          <button type="button" class="ctrl-btn btn-auto" data-mode="auto">
+          <button type="button" class="ctrl-btn btn-auto" data-pump-mode="climate" data-mode="auto">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -171,7 +205,7 @@
             <span>Tự động</span>
           </button>
 
-          <button type="button" class="ctrl-btn btn-cool" data-mode="manual">
+          <button type="button" class="ctrl-btn btn-cool" data-pump-mode="climate" data-mode="manual">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"></path>
             </svg>
@@ -192,13 +226,35 @@
             </span>
           </button>
 
-          <button type="button" class="ctrl-btn btn-off active" data-mode="off" aria-label="Tắt máy bơm">
+          <button type="button" class="ctrl-btn btn-off active" data-pump-mode="climate" data-mode="off" aria-label="Tắt máy bơm">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
               <line x1="12" y1="2" x2="12" y2="12"></line>
             </svg>
             <span>Tắt</span>
           </button>
+        </div>
+        </div>
+        <div class="pump-control-group soil-control-group">
+          <div class="soil-control-heading">
+            <h2 class="control-group-title">Bơm tưới · GPIO27</h2>
+            <span class="soil-mode-label" id="soil-mode-label">Đang tắt</span>
+          </div>
+          <div class="mode-grid">
+            <button type="button" class="ctrl-btn btn-auto" data-pump-mode="soil" data-mode="auto">Tự động</button>
+            <button type="button" class="ctrl-btn btn-cool" data-pump-mode="soil" data-mode="manual">Bật tay</button>
+          </div>
+          <div class="secondary-actions">
+            <button type="button" class="ctrl-btn btn-soil-settings" id="btn-soil-settings">
+              <span class="settings-icon" aria-hidden="true">⚙</span>
+              <span class="timer-btn-label">
+                <span>Cài đặt tưới</span>
+                <small id="soil-timer-badge" class="timer-sub-badge hidden"></small>
+              </span>
+            </button>
+            <button type="button" class="ctrl-btn btn-off active" data-pump-mode="soil" data-mode="off">Tắt</button>
+          </div>
+          <p class="soil-control-hint" id="soil-control-hint">Auto: bật khi đất ≤ 30%, tắt khi ≥ 45%.</p>
         </div>
       </section>
     </main>
@@ -272,6 +328,63 @@
       <div class="modal-actions">
         <button type="button" class="modal-btn btn-cancel" id="btn-cancel-timer">Hủy</button>
         <button type="button" class="modal-btn btn-save" id="btn-save-timer">Lưu cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="soil-settings-modal" role="dialog" aria-modal="true" aria-labelledby="soil-modal-title">
+    <div class="modal-card soil-modal-card">
+      <button type="button" class="modal-close-btn" id="btn-close-soil-modal" aria-label="Đóng">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+      <div class="modal-header">
+        <div class="alarm-badge soil-modal-badge">%</div>
+        <h2 id="soil-modal-title">Cài đặt máy bơm tưới</h2>
+      </div>
+      <p class="modal-desc">Auto chỉ tưới khi đất khô và đang trong khung giờ đã bật.</p>
+
+      <div class="soil-form-grid">
+        <label>Ngưỡng bật khi đất khô (%)
+          <input type="number" id="soil-start-below" min="0" max="100" step="1" />
+        </label>
+        <label>Ngưỡng tắt khi đất đủ ẩm (%)
+          <input type="number" id="soil-stop-above" min="0" max="100" step="1" />
+        </label>
+      </div>
+      <p class="soil-form-help">Ngưỡng tắt phải cao hơn ngưỡng bật để tránh relay đóng/ngắt liên tục.</p>
+
+      <div class="soil-form-grid calibration-grid">
+        <label>ADC khi cảm biến khô
+          <input type="number" id="soil-raw-dry" min="0" max="4095" step="1" />
+        </label>
+        <label>ADC khi cảm biến ướt
+          <input type="number" id="soil-raw-wet" min="0" max="4095" step="1" />
+        </label>
+      </div>
+      <p class="soil-form-help">Đặt đầu dò lần lượt ở đất khô và đất ướt, xem số ADC trên dashboard/Serial rồi nhập vào đây.</p>
+
+      <div class="toggle-row">
+        <span class="picker-label">Giới hạn tưới theo lịch mỗi ngày</span>
+        <label class="ios-switch">
+          <input type="checkbox" id="soil-timer-enabled" />
+          <span class="ios-slider"></span>
+        </label>
+      </div>
+      <div class="soil-form-grid time-grid">
+        <label>Bắt đầu
+          <input type="time" id="soil-start-time" value="06:30" />
+        </label>
+        <label>Kết thúc
+          <input type="time" id="soil-end-time" value="07:00" />
+        </label>
+      </div>
+      <p class="soil-form-error hidden" id="soil-settings-error"></p>
+      <div class="modal-actions soil-modal-actions">
+        <button type="button" class="modal-btn btn-cancel" id="btn-cancel-soil-settings">Hủy</button>
+        <button type="button" class="modal-btn btn-save" id="btn-save-soil-settings">Lưu cài đặt</button>
       </div>
     </div>
   </div>

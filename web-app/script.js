@@ -34,6 +34,17 @@ document.addEventListener("DOMContentLoaded", () => {
       endMin: 0,
       enabled: true
     },
+    soilPump: {
+      mode: "off",
+      relayOn: false,
+      startBelowPct: 30,
+      stopAbovePct: 45,
+      rawDry: 3000,
+      rawWet: 1500,
+      timerEnabled: false,
+      startTime: "06:30",
+      endTime: "07:00"
+    },
     logs: []
   };
 
@@ -48,8 +59,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const tempEl = document.getElementById("temp-value");
   const humiEl = document.getElementById("humi-value");
+  const soilEl = document.getElementById("soil-value");
+  const soilRawEl = document.getElementById("soil-raw-label");
 
-  const modeButtons = document.querySelectorAll(".ctrl-btn[data-mode]");
+  const modeButtons = document.querySelectorAll('.ctrl-btn[data-pump-mode="climate"][data-mode]');
+  const soilModeButtons = document.querySelectorAll('.ctrl-btn[data-pump-mode="soil"][data-mode]');
   const btnTimerOpen = document.getElementById("btn-timer");
   const timerBadgeText = document.getElementById("timer-badge-text");
 
@@ -58,6 +72,25 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnCancelTimer = document.getElementById("btn-cancel-timer");
   const btnSaveTimer = document.getElementById("btn-save-timer");
   const timerEnabledInput = document.getElementById("timer-enabled");
+
+  const soilPumpBadgeEl = document.getElementById("soil-pump-badge");
+  const soilPumpTextEl = document.getElementById("soil-pump-text");
+  const soilModeLabelEl = document.getElementById("soil-mode-label");
+  const soilTimerBadgeEl = document.getElementById("soil-timer-badge");
+  const soilControlHintEl = document.getElementById("soil-control-hint");
+  const btnSoilSettings = document.getElementById("btn-soil-settings");
+  const soilSettingsModal = document.getElementById("soil-settings-modal");
+  const btnCloseSoilModal = document.getElementById("btn-close-soil-modal");
+  const btnCancelSoilSettings = document.getElementById("btn-cancel-soil-settings");
+  const btnSaveSoilSettings = document.getElementById("btn-save-soil-settings");
+  const soilSettingsError = document.getElementById("soil-settings-error");
+  const soilStartBelowInput = document.getElementById("soil-start-below");
+  const soilStopAboveInput = document.getElementById("soil-stop-above");
+  const soilRawDryInput = document.getElementById("soil-raw-dry");
+  const soilRawWetInput = document.getElementById("soil-raw-wet");
+  const soilTimerEnabledInput = document.getElementById("soil-timer-enabled");
+  const soilStartTimeInput = document.getElementById("soil-start-time");
+  const soilEndTimeInput = document.getElementById("soil-end-time");
 
   const pad2 = (n) => String(n).padStart(2, "0");
 
@@ -85,10 +118,21 @@ document.addEventListener("DOMContentLoaded", () => {
     modeButtons.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.mode === state.mode);
     });
+    soilModeButtons.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mode === state.soilPump.mode);
+    });
 
     pumpBadgeEl.classList.toggle("running", state.relayOn);
-    pumpTextEl.textContent = state.relayOn ? "Bơm: Đang chạy" : "Bơm: Đang tắt";
+    pumpTextEl.textContent = state.relayOn ? "Bơm GPIO18: Đang chạy" : "Bơm GPIO18: Đang tắt";
     treeMascotEl.classList.toggle("active-breeze", state.relayOn);
+
+    soilPumpBadgeEl.classList.toggle("running", state.soilPump.relayOn);
+    soilPumpTextEl.textContent = state.soilPump.relayOn
+      ? "Bơm tưới: Đang chạy"
+      : "Bơm tưới: Đang tắt";
+    soilModeLabelEl.textContent = state.soilPump.mode === "auto"
+      ? "Đang tự động"
+      : state.soilPump.mode === "manual" ? "Bật tay" : "Đang tắt";
 
     if (state.timer.enabled) {
       const sStr = `${pad2(state.timer.startHour)}:${pad2(state.timer.startMin)}`;
@@ -100,7 +144,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     document.getElementById("limits-text").textContent =
-      `Ngưỡng tự động: ≥ ${state.tempThreshold.toFixed(1)}°C · ≤ ${state.humiThreshold.toFixed(1)}%`;
+      `Bơm hiện tại: ≥ ${state.tempThreshold.toFixed(1)}°C · ≤ ${state.humiThreshold.toFixed(1)}% | Tưới: bật ≤ ${state.soilPump.startBelowPct.toFixed(0)}%, tắt ≥ ${state.soilPump.stopAbovePct.toFixed(0)}%`;
+
+    if (state.soilPump.timerEnabled) {
+      soilTimerBadgeEl.textContent = `${state.soilPump.startTime} – ${state.soilPump.endTime}`;
+      soilTimerBadgeEl.classList.remove("hidden");
+    } else {
+      soilTimerBadgeEl.classList.add("hidden");
+    }
+    soilControlHintEl.textContent = state.soilPump.timerEnabled
+      ? `Auto tưới khi đất ≤ ${state.soilPump.startBelowPct}% và chỉ trong lịch ${state.soilPump.startTime}–${state.soilPump.endTime}; dừng khi ≥ ${state.soilPump.stopAbovePct}%.`
+      : `Auto tưới khi đất ≤ ${state.soilPump.startBelowPct}%, dừng khi ≥ ${state.soilPump.stopAbovePct}%.`;
   }
 
   // ============================================================
@@ -158,33 +212,68 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderAnalyticsUI() {
     const logs = state.logs;
-    if (!logs.length) return;
+    const valuesFor = (field) => logs
+      .map((entry) => entry[field])
+      .filter((value) => value !== null && value !== undefined && Number.isFinite(Number(value)))
+      .map(Number);
+    const temps = valuesFor("temperature");
+    const humis = valuesFor("humidity");
+    const soils = valuesFor("soil_moisture_pct");
+    const latest = logs[logs.length - 1] || {};
+    const latestSoil = [...logs].reverse().find((entry) =>
+      entry.soil_moisture_pct !== null && entry.soil_moisture_pct !== undefined &&
+      Number.isFinite(Number(entry.soil_moisture_pct))
+    );
 
-    const latest = logs[logs.length - 1];
-    const temps = logs.map((d) => Number(d.temperature));
-    const humis = logs.map((d) => Number(d.humidity));
+    tempEl.textContent = latest.temperature !== null && latest.temperature !== undefined && Number.isFinite(Number(latest.temperature))
+      ? Number(latest.temperature).toFixed(1) : "--";
+    humiEl.textContent = latest.humidity !== null && latest.humidity !== undefined && Number.isFinite(Number(latest.humidity))
+      ? Number(latest.humidity).toFixed(1) : "--";
+    soilEl.textContent = latestSoil ? Number(latestSoil.soil_moisture_pct).toFixed(0) : "--";
+    soilRawEl.textContent = latestSoil && Number.isFinite(Number(latestSoil.soil_raw))
+      ? `ADC: ${Number(latestSoil.soil_raw)}`
+      : "ADC: --";
 
-    tempEl.textContent = Number(latest.temperature ?? 0).toFixed(1);
-    humiEl.textContent = Number(latest.humidity ?? 0).toFixed(1);
-
-    const avgT = temps.reduce((a, b) => a + b, 0) / temps.length;
-    const avgH = humis.reduce((a, b) => a + b, 0) / humis.length;
-    document.getElementById("avg-temp").textContent = `${avgT.toFixed(1)}°C`;
-    document.getElementById("avg-humi").textContent = `${avgH.toFixed(1)}%`;
+    const average = (values) => values.length
+      ? (values.reduce((total, value) => total + value, 0) / values.length).toFixed(1)
+      : "--";
+    document.getElementById("avg-temp").textContent = `${average(temps)}°C`;
+    document.getElementById("avg-humi").textContent = `${average(humis)}%`;
+    document.getElementById("avg-soil").textContent = soils.length
+      ? `${average(soils)}%`
+      : "--%";
     document.getElementById("point-count").textContent = `${logs.length} điểm`;
 
-    document.getElementById("temp-max-label").textContent = `${Math.max(...temps).toFixed(1)}°`;
-    document.getElementById("temp-min-label").textContent = `${Math.min(...temps).toFixed(1)}°`;
-    document.getElementById("humi-max-label").textContent = `${Math.max(...humis).toFixed(1)}%`;
-    document.getElementById("humi-min-label").textContent = `${Math.min(...humis).toFixed(1)}%`;
+    const renderRange = (values, minId, maxId, suffix, decimals = 1) => {
+      document.getElementById(minId).textContent = values.length
+        ? `${Math.min(...values).toFixed(decimals)}${suffix}` : `--${suffix}`;
+      document.getElementById(maxId).textContent = values.length
+        ? `${Math.max(...values).toFixed(decimals)}${suffix}` : `--${suffix}`;
+    };
+    renderRange(temps, "temp-min-label", "temp-max-label", "°");
+    renderRange(humis, "humi-min-label", "humi-max-label", "%");
+    renderRange(soils, "soil-min-label", "soil-max-label", "%", 0);
 
-    document.getElementById("temp-sparkline").innerHTML = buildSparklineSVG(temps, "#16a34a", "grad-temp");
-    document.getElementById("humi-sparkline").innerHTML = buildSparklineSVG(humis, "#0ea5e9", "grad-humi");
+    const renderChart = (id, values, color, gradient) => {
+      document.getElementById(id).innerHTML = values.length
+        ? buildSparklineSVG(values, color, gradient)
+        : "<span class=\"chart-empty\">Chưa có dữ liệu</span>";
+    };
+    renderChart("temp-sparkline", temps, "#16a34a", "grad-temp");
+    renderChart("humi-sparkline", humis, "#0ea5e9", "grad-humi");
+    renderChart("soil-sparkline", soils, "#84cc16", "grad-soil");
 
-    if (logs[0].created_at) {
-      const firstDate = new Date(logs[0].created_at);
+    const firstLog = logs.find((entry) => entry.created_at);
+    const lastLog = [...logs].reverse().find((entry) => entry.created_at);
+    if (firstLog) {
+      const firstDate = new Date(firstLog.created_at);
       document.getElementById("oldest-time-label").textContent =
         `${pad2(firstDate.getHours())}:${pad2(firstDate.getMinutes())}`;
+    }
+    if (lastLog) {
+      const lastDate = new Date(lastLog.created_at);
+      document.getElementById("newest-time-label").textContent =
+        `${pad2(lastDate.getHours())}:${pad2(lastDate.getMinutes())}`;
     }
   }
 
@@ -233,6 +322,75 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target === timerModal) closeModal();
   });
 
+  function renderSoilSettingsInputs() {
+    soilStartBelowInput.value = state.soilPump.startBelowPct;
+    soilStopAboveInput.value = state.soilPump.stopAbovePct;
+    soilRawDryInput.value = state.soilPump.rawDry;
+    soilRawWetInput.value = state.soilPump.rawWet;
+    soilTimerEnabledInput.checked = state.soilPump.timerEnabled;
+    soilStartTimeInput.value = state.soilPump.startTime;
+    soilEndTimeInput.value = state.soilPump.endTime;
+    soilSettingsError.classList.add("hidden");
+  }
+
+  btnSoilSettings.addEventListener("click", () => {
+    renderSoilSettingsInputs();
+    soilSettingsModal.classList.remove("hidden");
+  });
+
+  const closeSoilSettings = () => soilSettingsModal.classList.add("hidden");
+  btnCloseSoilModal.addEventListener("click", closeSoilSettings);
+  btnCancelSoilSettings.addEventListener("click", closeSoilSettings);
+  soilSettingsModal.addEventListener("click", (event) => {
+    if (event.target === soilSettingsModal) closeSoilSettings();
+  });
+
+  btnSaveSoilSettings.addEventListener("click", async () => {
+    const startBelowPct = Number(soilStartBelowInput.value);
+    const stopAbovePct = Number(soilStopAboveInput.value);
+    const rawDry = Number(soilRawDryInput.value);
+    const rawWet = Number(soilRawWetInput.value);
+    const startTime = soilStartTimeInput.value;
+    const endTime = soilEndTimeInput.value;
+    if (!Number.isFinite(startBelowPct) || !Number.isFinite(stopAbovePct) ||
+        startBelowPct < 0 || stopAbovePct > 100 || startBelowPct >= stopAbovePct) {
+      soilSettingsError.textContent = "Ngưỡng phải nằm trong 0–100% và ngưỡng tắt phải cao hơn ngưỡng bật.";
+      soilSettingsError.classList.remove("hidden");
+      return;
+    }
+    if (!Number.isInteger(rawDry) || !Number.isInteger(rawWet) ||
+        rawDry < 0 || rawDry > 4095 || rawWet < 0 || rawWet > 4095 || rawDry === rawWet) {
+      soilSettingsError.textContent = "Hai giá trị ADC hiệu chuẩn phải khác nhau và nằm trong khoảng 0–4095.";
+      soilSettingsError.classList.remove("hidden");
+      return;
+    }
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) {
+      soilSettingsError.textContent = "Hãy chọn giờ bắt đầu và kết thúc hợp lệ.";
+      soilSettingsError.classList.remove("hidden");
+      return;
+    }
+
+    state.soilPump.startBelowPct = startBelowPct;
+    state.soilPump.stopAbovePct = stopAbovePct;
+    state.soilPump.rawDry = rawDry;
+    state.soilPump.rawWet = rawWet;
+    state.soilPump.timerEnabled = soilTimerEnabledInput.checked;
+    state.soilPump.startTime = startTime;
+    state.soilPump.endTime = endTime;
+    closeSoilSettings();
+    renderDeviceStateUI();
+    await updateDeviceStateOnCloud({
+      soil_start_below_pct: startBelowPct,
+      soil_stop_above_pct: stopAbovePct,
+      soil_raw_dry: rawDry,
+      soil_raw_wet: rawWet,
+      soil_timer_enabled: state.soilPump.timerEnabled,
+      soil_start_time: startTime,
+      soil_end_time: endTime
+    });
+  });
+
   // ============================================================
   // 6. GỬI LỆNH LÊN FIREBASE
   // ============================================================
@@ -241,6 +399,11 @@ document.addEventListener("DOMContentLoaded", () => {
       if (patch.mode !== undefined) {
         state.mode = patch.mode;
         state.relayOn = patch.mode === "manual";
+      }
+      if (patch.soil_pump_mode !== undefined) {
+        state.soilPump.mode = patch.soil_pump_mode;
+        if (patch.soil_pump_mode === "manual") state.soilPump.relayOn = true;
+        if (patch.soil_pump_mode === "off") state.soilPump.relayOn = false;
       }
       renderDeviceStateUI();
       return;
@@ -266,6 +429,17 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  soilModeButtons.forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const selectedMode = btn.dataset.mode;
+      state.soilPump.mode = selectedMode;
+      if (selectedMode === "manual") state.soilPump.relayOn = true;
+      if (selectedMode === "off") state.soilPump.relayOn = false;
+      renderDeviceStateUI();
+      await updateDeviceStateOnCloud({ soil_pump_mode: selectedMode });
+    });
+  });
+
   btnSaveTimer.addEventListener("click", async () => {
     state.timer.enabled = timerEnabledInput.checked;
     closeModal();
@@ -288,8 +462,17 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!row) return;
     state.mode = row.mode || "off";
     state.relayOn = Boolean(row.relay_on);
+    state.soilPump.mode = row.soil_pump_mode || "off";
+    state.soilPump.relayOn = Boolean(row.soil_relay_on);
     if (row.temp_threshold !== undefined) state.tempThreshold = Number(row.temp_threshold);
     if (row.humi_threshold !== undefined) state.humiThreshold = Number(row.humi_threshold);
+    if (row.soil_start_below_pct !== undefined) state.soilPump.startBelowPct = Number(row.soil_start_below_pct);
+    if (row.soil_stop_above_pct !== undefined) state.soilPump.stopAbovePct = Number(row.soil_stop_above_pct);
+    if (row.soil_raw_dry !== undefined) state.soilPump.rawDry = Number(row.soil_raw_dry);
+    if (row.soil_raw_wet !== undefined) state.soilPump.rawWet = Number(row.soil_raw_wet);
+    state.soilPump.timerEnabled = Boolean(row.soil_timer_enabled);
+    if (row.soil_start_time) state.soilPump.startTime = row.soil_start_time;
+    if (row.soil_end_time) state.soilPump.endTime = row.soil_end_time;
     state.timer.enabled = Boolean(row.timer_enabled);
 
     if (row.start_time && row.start_time.includes(":")) {
@@ -310,16 +493,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if (isDemoMode) {
       setConnectionStatus(true, "Bản xem thử · chưa cấu hình Firebase");
       state.logs = [
-        { temperature: 29.8, humidity: 72.8 },
-        { temperature: 30.0, humidity: 73.5 },
-        { temperature: 30.1, humidity: 73.0 },
-        { temperature: 30.1, humidity: 72.3 },
-        { temperature: 30.3, humidity: 72.3 },
-        { temperature: 30.3, humidity: 71.7 },
-        { temperature: 30.5, humidity: 71.2 },
-        { temperature: 30.6, humidity: 70.4 },
-        { temperature: 30.8, humidity: 70.1 },
-        { temperature: 30.9, humidity: 69.9 }
+        { temperature: 29.8, humidity: 72.8, soil_moisture_pct: 51, soil_raw: 1980 },
+        { temperature: 30.0, humidity: 73.5, soil_moisture_pct: 49, soil_raw: 2010 },
+        { temperature: 30.1, humidity: 73.0, soil_moisture_pct: 47, soil_raw: 2040 },
+        { temperature: 30.1, humidity: 72.3, soil_moisture_pct: 45, soil_raw: 2070 },
+        { temperature: 30.3, humidity: 72.3, soil_moisture_pct: 43, soil_raw: 2100 },
+        { temperature: 30.3, humidity: 71.7, soil_moisture_pct: 41, soil_raw: 2130 },
+        { temperature: 30.5, humidity: 71.2, soil_moisture_pct: 39, soil_raw: 2160 },
+        { temperature: 30.6, humidity: 70.4, soil_moisture_pct: 37, soil_raw: 2190 },
+        { temperature: 30.8, humidity: 70.1, soil_moisture_pct: 35, soil_raw: 2220 },
+        { temperature: 30.9, humidity: 69.9, soil_moisture_pct: 33, soil_raw: 2250 }
       ];
       renderDeviceStateUI();
       renderAnalyticsUI();
@@ -332,9 +515,18 @@ document.addEventListener("DOMContentLoaded", () => {
       const defaultState = {
         mode: "off",
         relay_on: false,
+        soil_pump_mode: "off",
+        soil_relay_on: false,
         temp_threshold: 30,
         humi_threshold: 45,
-        control_config_version: 2,
+        soil_start_below_pct: 30,
+        soil_stop_above_pct: 45,
+        soil_raw_dry: 3000,
+        soil_raw_wet: 1500,
+        soil_timer_enabled: false,
+        soil_start_time: "06:30",
+        soil_end_time: "07:00",
+        control_config_version: 3,
         timer_enabled: false,
         start_time: "06:30",
         end_time: "07:00"
@@ -349,7 +541,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (currentConfigVersion < 2 && Number(existing.humi_threshold) === 60) {
           next.humi_threshold = 45;
         }
-        next.control_config_version = 2;
+        next.control_config_version = 3;
         return next;
       }, { applyLocally: false });
 

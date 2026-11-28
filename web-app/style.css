@@ -20,6 +20,10 @@
   --humi-primary: #0284c7;
   --humi-line: #0ea5e9;
   --humi-bg: #e5f5fd;
+
+  --soil-primary: #4d7c0f;
+  --soil-line: #84cc16;
+  --soil-bg: #f1f8df;
 }
 
 * {
@@ -153,6 +157,12 @@ html, body {
   border-color: rgba(2, 132, 199, 0.25);
 }
 
+.soil-pump-pill.running {
+  background: var(--soil-bg);
+  color: var(--soil-primary);
+  border-color: rgba(132, 204, 22, 0.3);
+}
+
 /* ==========================================
    2. NHÂN VẬT CÂY XANH TRUNG TÂM
    ========================================== */
@@ -273,13 +283,95 @@ html, body {
   color: var(--humi-primary);
 }
 
+.soil-color {
+  color: var(--soil-primary);
+}
+
+.soil-card {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.soil-badge {
+  background: var(--soil-bg);
+  color: var(--soil-primary);
+}
+
+.soil-badge svg {
+  width: 19px;
+  height: 19px;
+}
+
+.soil-reading-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.soil-raw {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
 /* ==========================================
    4. CỤM NÚT ĐIỀU KHIỂN ĐỒNG BỘ TONE MÀU
    ========================================== */
 .controls-panel {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+
+.pump-control-group {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: var(--shadow-soft);
+}
+
+.control-group-title {
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.soil-control-group {
+  border-color: rgba(132, 204, 22, 0.32);
+}
+
+.soil-control-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.soil-mode-label {
+  color: var(--soil-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.btn-soil-settings {
+  background: var(--soil-bg);
+  border-color: rgba(132, 204, 22, 0.35);
+  color: var(--soil-primary);
+}
+
+.settings-icon {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.soil-control-hint {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 
 .mode-grid {
@@ -425,18 +517,38 @@ html, body {
   background: var(--surface-tint);
   border-radius: 14px;
   padding: 10px 14px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
   font-size: 13px;
   color: var(--text-muted);
 }
 
 .avg-values {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   font-size: 14px;
+}
+
+.avg-values strong {
+  text-align: center;
+}
+
+.avg-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.avg-metric small {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .sparkline-box {
@@ -471,6 +583,14 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+
+.chart-empty {
+  display: block;
+  padding-top: 16px;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
 }
 
 .analytics-footer {
@@ -508,6 +628,72 @@ html, body {
   border: 1px solid var(--border-soft);
   box-shadow: 0 20px 48px rgba(20, 60, 40, 0.16);
   animation: modalPop 0.2s ease-out;
+}
+
+.soil-modal-card {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.soil-modal-badge {
+  display: grid;
+  place-items: center;
+  background: var(--soil-bg);
+  color: var(--soil-primary);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.soil-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.soil-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.soil-form-grid input {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 11px;
+  background: #fafdfc;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 14px;
+}
+
+.soil-form-grid input:focus {
+  outline: 2px solid rgba(132, 204, 22, 0.28);
+  border-color: var(--soil-line);
+}
+
+.soil-form-help {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.soil-form-error {
+  margin: 10px 0;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.soil-modal-actions {
+  margin-top: 16px;
 }
 
 @keyframes modalPop {

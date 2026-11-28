@@ -22,14 +22,20 @@ const int DAYLIGHT_OFFSET_SEC = 0;
 // ================================================================
 const int PIN_DHT11 = 4;  // Chân D4 (GPIO 4) nhận dữ liệu từ cảm biến DHT11
 const int PIN_RELAY = 18; // Chân D18 (GPIO 18) xuất tín hiệu điều khiển Relay
+const int PIN_SOIL_MOISTURE = 34; // GPIO34 ADC1 input cho cảm biến đất (AO)
+const int PIN_SOIL_RELAY = 27;    // GPIO27 điều khiển relay máy bơm tưới thứ hai
 
 // Cấu hình Relay kích MỨC CAO (Active HIGH)
 #define RELAY_ON HIGH // Xuất 3.3V - 5V -> Máy bơm BẬT
 #define RELAY_OFF LOW // Kéo xuống 0V -> Máy bơm TẮT
+#define SOIL_RELAY_ON HIGH // Mức kích relay tưới (đổi riêng nếu module active LOW)
+#define SOIL_RELAY_OFF LOW
 
 // ================================================================
 // 3. BIẾN TOÀN CỤC & ĐỐI TƯỢNG HỆ THỐNG
 // ================================================================
+
+
 DHTesp dht;
 bool currentRelayState = false;
 bool relayStateNeedsPublish = false;
@@ -38,6 +44,7 @@ portMUX_TYPE pumpStateMux = portMUX_INITIALIZER_UNLOCKED;
 // Cấu hình đồng bộ từ Firebase
 enum ControlMode : uint8_t { MODE_OFF, MODE_AUTO, MODE_MANUAL };
 volatile ControlMode currentMode = MODE_OFF;
+volatile ControlMode currentSoilPumpMode = MODE_OFF;
 struct PumpConfig {
   float tempThreshold = 30.0f;
   float humiThreshold = 45.0f;
@@ -50,21 +57,43 @@ struct PumpConfig {
 PumpConfig pumpConfig;
 portMUX_TYPE pumpConfigMux = portMUX_INITIALIZER_UNLOCKED;
 
+struct SoilPumpConfig {
+  float startBelowPct = 30.0f;
+  float stopAbovePct = 45.0f;
+  int rawDry = 3000;
+  int rawWet = 1500;
+  bool timerEnabled = false;
+  int startHour = 6;
+  int startMin = 30;
+  int endHour = 7;
+  int endMin = 0;
+};
+SoilPumpConfig soilPumpConfig;
+portMUX_TYPE soilPumpConfigMux = portMUX_INITIALIZER_UNLOCKED;
+bool currentSoilRelayState = false;
+bool soilRelayStateNeedsPublish = false;
+
 struct SensorSnapshot {
   float temperature = NAN;
   float humidity = NAN;
+  float soilMoisture = NAN;
+  int soilRaw = -1;
 };
 SensorSnapshot latestSensor;
 portMUX_TYPE sensorSnapshotMux = portMUX_INITIALIZER_UNLOCKED;
 bool ntpConfigured = false;
 volatile bool firebaseModeStreamConnected = false;
+volatile bool firebaseSoilModeStreamConnected = false;
 
 PumpConfig pumpConfigSnapshot();
+SoilPumpConfig soilPumpConfigSnapshot();
 SensorSnapshot sensorSnapshot();
 bool isTimerActive(const PumpConfig& config);
+bool isSoilTimerActive(const SoilPumpConfig& config);
+float soilMoisturePercent(int rawValue, const SoilPumpConfig& config);
 
 unsigned long lastSensorLogTime = 0;
-const unsigned long SENSOR_LOG_INTERVAL = 15000; // Ghi nhật ký cảm biến mỗi 15 giây
+const unsigned long SENSOR_LOG_INTERVAL = 3000; // Ghi nhật ký cảm biến mỗi 3 giây
 uint8_t sensorLogSlot = 0;
 unsigned long lastStatusPrintTime = 0;
 const unsigned long STATUS_PRINT_INTERVAL = 3000;
@@ -114,15 +143,33 @@ bool pumpStateSnapshot() {
 
 bool pumpStatePublishPending() {
   portENTER_CRITICAL(&pumpStateMux);
-  const bool pending = relayStateNeedsPublish;
+  const bool pending = relayStateNeedsPublish || soilRelayStateNeedsPublish;
   portEXIT_CRITICAL(&pumpStateMux);
   return pending;
 }
 
-void clearPumpStatePublishPendingIfUnchanged(bool publishedState) {
+void clearPumpStatePublishPendingIfUnchanged(bool publishedState, bool publishedSoilState) {
   portENTER_CRITICAL(&pumpStateMux);
   if (currentRelayState == publishedState) relayStateNeedsPublish = false;
+  if (currentSoilRelayState == publishedSoilState) soilRelayStateNeedsPublish = false;
   portEXIT_CRITICAL(&pumpStateMux);
+}
+
+void setSoilRelayStateForMode(ControlMode expectedMode, bool turnOn) {
+  portENTER_CRITICAL(&pumpStateMux);
+  if (currentSoilPumpMode == expectedMode && currentSoilRelayState != turnOn) {
+    currentSoilRelayState = turnOn;
+    soilRelayStateNeedsPublish = true;
+    digitalWrite(PIN_SOIL_RELAY, turnOn ? SOIL_RELAY_ON : SOIL_RELAY_OFF);
+  }
+  portEXIT_CRITICAL(&pumpStateMux);
+}
+
+bool soilPumpStateSnapshot() {
+  portENTER_CRITICAL(&pumpStateMux);
+  const bool state = currentSoilRelayState;
+  portEXIT_CRITICAL(&pumpStateMux);
+  return state;
 }
 
 void setLocalControlMode(ControlMode nextMode) {
@@ -138,11 +185,28 @@ PumpConfig pumpConfigSnapshot() {
   return snapshot;
 }
 
+SoilPumpConfig soilPumpConfigSnapshot() {
+  portENTER_CRITICAL(&soilPumpConfigMux);
+  const SoilPumpConfig snapshot = soilPumpConfig;
+  portEXIT_CRITICAL(&soilPumpConfigMux);
+  return snapshot;
+}
+
 SensorSnapshot sensorSnapshot() {
   portENTER_CRITICAL(&sensorSnapshotMux);
   const SensorSnapshot snapshot = latestSensor;
   portEXIT_CRITICAL(&sensorSnapshotMux);
   return snapshot;
+}
+
+int readSoilRawAveraged() {
+  uint32_t total = 0;
+  constexpr int sampleCount = 8;
+  for (int i = 0; i < sampleCount; ++i) {
+    total += static_cast<uint32_t>(analogRead(PIN_SOIL_MOISTURE));
+    delayMicroseconds(500);
+  }
+  return static_cast<int>(total / sampleCount);
 }
 
 const char* controlModeName(ControlMode selectedMode) {
@@ -194,6 +258,47 @@ void setControlModeFromCloud(const char* modeValue) {
   }
 }
 
+void setSoilPumpModeFromCloud(const char* modeValue) {
+  ControlMode nextMode = MODE_OFF;
+  if (modeValue && strcmp(modeValue, "manual") == 0) {
+    nextMode = MODE_MANUAL;
+  } else if (modeValue && strcmp(modeValue, "auto") == 0) {
+    nextMode = MODE_AUTO;
+  }
+
+  bool modeChanged = false;
+  bool relayCommandApplied = false;
+  bool relayTargetState = false;
+  portENTER_CRITICAL(&pumpStateMux);
+  if (currentSoilPumpMode != nextMode) {
+    currentSoilPumpMode = nextMode;
+    modeChanged = true;
+  }
+  if (nextMode == MODE_MANUAL) {
+    relayTargetState = true;
+    if (currentSoilRelayState != relayTargetState) soilRelayStateNeedsPublish = true;
+    currentSoilRelayState = relayTargetState;
+    digitalWrite(PIN_SOIL_RELAY, SOIL_RELAY_ON);
+    relayCommandApplied = true;
+  } else if (nextMode == MODE_OFF) {
+    relayTargetState = false;
+    if (currentSoilRelayState != relayTargetState) soilRelayStateNeedsPublish = true;
+    currentSoilRelayState = relayTargetState;
+    digitalWrite(PIN_SOIL_RELAY, SOIL_RELAY_OFF);
+    relayCommandApplied = true;
+  }
+  portEXIT_CRITICAL(&pumpStateMux);
+
+  if (relayCommandApplied) {
+    Serial.printf("[Relay] GPIO27=%s theo lenh tuoi %s.\n",
+                  relayTargetState ? "HIGH (BAT)" : "LOW (TAT)",
+                  controlModeName(nextMode));
+  }
+  if (modeChanged) {
+    Serial.printf("[Firebase SSE] Nhan che do bom tuoi: %s\n", controlModeName(nextMode));
+  }
+}
+
 // Chạy điều khiển tại chỗ để hệ thống vẫn hoạt động khi mất Wi-Fi.
 void updatePumpState(float currentTemp, float currentHumi) {
   bool shouldPumpRun = false;
@@ -215,6 +320,25 @@ void updatePumpState(float currentTemp, float currentHumi) {
   setPumpStateForMode(selectedMode, shouldPumpRun);
 }
 
+void updateSoilPumpState(float soilMoisture) {
+  const ControlMode selectedMode = currentSoilPumpMode;
+  const SoilPumpConfig config = soilPumpConfigSnapshot();
+  bool shouldPumpRun = false;
+
+  if (selectedMode == MODE_MANUAL) {
+    shouldPumpRun = true;
+  } else if (selectedMode == MODE_AUTO && !isnan(soilMoisture) &&
+             isSoilTimerActive(config)) {
+    if (soilPumpStateSnapshot()) {
+      shouldPumpRun = soilMoisture < config.stopAbovePct;
+    } else {
+      shouldPumpRun = soilMoisture <= config.startBelowPct;
+    }
+  }
+
+  setSoilRelayStateForMode(selectedMode, shouldPumpRun);
+}
+
 // Kiểm tra xem giờ hiện tại có nằm trong khoảng hẹn giờ không
 bool isTimerActive(const PumpConfig& config) {
   if (!config.timerEnabled) return false;
@@ -233,6 +357,29 @@ bool isTimerActive(const PumpConfig& config) {
     // Trường hợp hẹn giờ qua đêm (ví dụ 23:00 -> 01:00)
     return (currentMinutes >= startMinutes || currentMinutes < endMinutes);
   }
+}
+
+bool isSoilTimerActive(const SoilPumpConfig& config) {
+  if (!config.timerEnabled) return true;
+
+  struct tm timeinfo;
+  if (!getLocalTime(&timeinfo, 0)) return false;
+
+  const int currentMinutes = timeinfo.tm_hour * 60 + timeinfo.tm_min;
+  const int startMinutes = config.startHour * 60 + config.startMin;
+  const int endMinutes = config.endHour * 60 + config.endMin;
+  if (startMinutes == endMinutes) return false;
+  if (startMinutes < endMinutes) {
+    return currentMinutes >= startMinutes && currentMinutes < endMinutes;
+  }
+  return currentMinutes >= startMinutes || currentMinutes < endMinutes;
+}
+
+float soilMoisturePercent(int rawValue, const SoilPumpConfig& config) {
+  if (rawValue < 0 || config.rawDry == config.rawWet) return NAN;
+  const float percent = (static_cast<float>(config.rawDry - rawValue) * 100.0f) /
+                        static_cast<float>(config.rawDry - config.rawWet);
+  return constrain(percent, 0.0f, 100.0f);
 }
 
 // ================================================================
@@ -457,6 +604,9 @@ void applyFirebaseConfig(const String& payload) {
   if (!firebaseModeStreamConnected) {
     setControlModeFromCloud(obj["mode"] | "off");
   }
+  if (!firebaseSoilModeStreamConnected) {
+    setSoilPumpModeFromCloud(obj["soil_pump_mode"] | "off");
+  }
   PumpConfig config = pumpConfigSnapshot();
   config.tempThreshold = obj["temp_threshold"] | 30.0f;
   config.humiThreshold = obj["humi_threshold"] | 45.0f;
@@ -476,6 +626,35 @@ void applyFirebaseConfig(const String& payload) {
   portENTER_CRITICAL(&pumpConfigMux);
   pumpConfig = config;
   portEXIT_CRITICAL(&pumpConfigMux);
+
+  SoilPumpConfig soilConfig = soilPumpConfigSnapshot();
+  const float startBelowPct = obj["soil_start_below_pct"] | soilConfig.startBelowPct;
+  const float stopAbovePct = obj["soil_stop_above_pct"] | soilConfig.stopAbovePct;
+  const int rawDry = obj["soil_raw_dry"] | soilConfig.rawDry;
+  const int rawWet = obj["soil_raw_wet"] | soilConfig.rawWet;
+  if (startBelowPct >= 0.0f && stopAbovePct <= 100.0f &&
+      startBelowPct < stopAbovePct) {
+    soilConfig.startBelowPct = startBelowPct;
+    soilConfig.stopAbovePct = stopAbovePct;
+  }
+  if (rawDry >= 0 && rawDry <= 4095 && rawWet >= 0 && rawWet <= 4095 && rawDry != rawWet) {
+    soilConfig.rawDry = rawDry;
+    soilConfig.rawWet = rawWet;
+  }
+  soilConfig.timerEnabled = obj["soil_timer_enabled"] | soilConfig.timerEnabled;
+  String soilStartTimeStr = obj["soil_start_time"] | "06:30";
+  String soilEndTimeStr = obj["soil_end_time"] | "07:00";
+  const int soilStartColon = soilStartTimeStr.indexOf(':');
+  const int soilEndColon = soilEndTimeStr.indexOf(':');
+  if (soilStartColon > 0 && soilEndColon > 0) {
+    soilConfig.startHour = soilStartTimeStr.substring(0, soilStartColon).toInt();
+    soilConfig.startMin = soilStartTimeStr.substring(soilStartColon + 1).toInt();
+    soilConfig.endHour = soilEndTimeStr.substring(0, soilEndColon).toInt();
+    soilConfig.endMin = soilEndTimeStr.substring(soilEndColon + 1).toInt();
+  }
+  portENTER_CRITICAL(&soilPumpConfigMux);
+  soilPumpConfig = soilConfig;
+  portEXIT_CRITICAL(&soilPumpConfigMux);
 }
 
 // Tải cấu hình ít thường xuyên hơn; lệnh mode được nhận riêng qua SSE.
@@ -493,8 +672,10 @@ void syncDeviceConfigFromCloud() {
 void publishDeviceHeartbeat() {
   if (WiFi.status() != WL_CONNECTED || !ensureFirebaseAuth()) return;
   const bool relayState = pumpStateSnapshot();
-  StaticJsonDocument<192> patchDoc;
+  const bool soilRelayState = soilPumpStateSnapshot();
+  StaticJsonDocument<224> patchDoc;
   patchDoc["relay_on"] = relayState;
+  patchDoc["soil_relay_on"] = soilRelayState;
   JsonObject timestamp = patchDoc["esp_last_seen"].to<JsonObject>();
   timestamp[".sv"] = "timestamp";
 
@@ -503,7 +684,7 @@ void publishDeviceHeartbeat() {
   String response;
   const int httpCode = firebaseDatabaseRequest("PATCH", "device_state", patchJson, response);
   if (httpCode >= 200 && httpCode < 300) {
-    clearPumpStatePublishPendingIfUnchanged(relayState);
+    clearPumpStatePublishPendingIfUnchanged(relayState, soilRelayState);
   }
 }
 
@@ -511,24 +692,26 @@ void publishRelayStateIfNeeded() {
   if (WiFi.status() != WL_CONNECTED || !pumpStatePublishPending() || !ensureFirebaseAuth()) return;
 
   const bool relayState = pumpStateSnapshot();
-  StaticJsonDocument<64> patchDoc;
+  const bool soilRelayState = soilPumpStateSnapshot();
+  StaticJsonDocument<96> patchDoc;
   patchDoc["relay_on"] = relayState;
+  patchDoc["soil_relay_on"] = soilRelayState;
   String patchJson;
   serializeJson(patchDoc, patchJson);
 
   String response;
   const int httpCode = firebaseDatabaseRequest("PATCH", "device_state", patchJson, response);
   if (httpCode >= 200 && httpCode < 300) {
-    clearPumpStatePublishPendingIfUnchanged(relayState);
+    clearPumpStatePublishPendingIfUnchanged(relayState, soilRelayState);
   }
 }
 
 struct FirebaseSseParser {
-  char line[768] = {};
+  char line[1536] = {};
   size_t lineLength = 0;
   bool lineOverflow = false;
   char eventName[24] = {};
-  char data[512] = {};
+  char data[1536] = {};
   size_t dataLength = 0;
 };
 
@@ -550,14 +733,34 @@ bool dispatchFirebaseSseEvent(FirebaseSseParser& parser) {
     if (!error) {
       const char* path = eventDoc["path"] | "/";
       JsonVariant value = eventDoc["data"];
-      if (strcmp(path, "/") == 0 || path[0] == '\0') {
-        if (value.isNull()) {
+      const bool rootPath = strcmp(path, "/") == 0 || path[0] == '\0';
+      if (rootPath && value.isNull()) {
+        setControlModeFromCloud("off");
+        setSoilPumpModeFromCloud("off");
+        firebaseModeStreamConnected = true;
+        firebaseSoilModeStreamConnected = true;
+      } else if (rootPath && value.is<JsonObject>()) {
+        JsonObject state = value.as<JsonObject>();
+        if (state.containsKey("mode")) {
+          setControlModeFromCloud(state["mode"] | "off");
+          firebaseModeStreamConnected = true;
+        } else if (strcmp(parser.eventName, "put") == 0) {
           setControlModeFromCloud("off");
           firebaseModeStreamConnected = true;
-        } else if (value.is<const char*>()) {
-          setControlModeFromCloud(value.as<const char*>());
-          firebaseModeStreamConnected = true;
         }
+        if (state.containsKey("soil_pump_mode")) {
+          setSoilPumpModeFromCloud(state["soil_pump_mode"] | "off");
+          firebaseSoilModeStreamConnected = true;
+        } else if (strcmp(parser.eventName, "put") == 0) {
+          setSoilPumpModeFromCloud("off");
+          firebaseSoilModeStreamConnected = true;
+        }
+      } else if (strcmp(path, "/mode") == 0) {
+        setControlModeFromCloud(value.is<const char*>() ? value.as<const char*>() : "off");
+        firebaseModeStreamConnected = true;
+      } else if (strcmp(path, "/soil_pump_mode") == 0) {
+        setSoilPumpModeFromCloud(value.is<const char*>() ? value.as<const char*>() : "off");
+        firebaseSoilModeStreamConnected = true;
       }
     }
   }
@@ -692,7 +895,7 @@ void firebaseModeStreamTask(void* parameter) {
 
     String baseUrl = app_secrets::FIREBASE_DATABASE_URL;
     while (baseUrl.endsWith("/")) baseUrl.remove(baseUrl.length() - 1);
-    const String streamUrl = baseUrl + "/device_state/mode.json?auth=" + token;
+    const String streamUrl = baseUrl + "/device_state.json?auth=" + token;
 
     WiFiClientSecure client;
     client.setInsecure();
@@ -713,6 +916,7 @@ void firebaseModeStreamTask(void* parameter) {
     const int httpCode = http.GET();
     if (httpCode != HTTP_CODE_OK) {
       firebaseModeStreamConnected = false;
+      firebaseSoilModeStreamConnected = false;
       if (httpCode == HTTP_CODE_UNAUTHORIZED || httpCode == HTTP_CODE_FORBIDDEN) {
         firebaseAuthRefreshRequested = true;
       }
@@ -757,19 +961,28 @@ void firebaseModeStreamTask(void* parameter) {
 
     http.end();
     firebaseModeStreamConnected = false;
+    firebaseSoilModeStreamConnected = false;
     if (WiFi.status() == WL_CONNECTED) vTaskDelay(pdMS_TO_TICKS(1000));
   }
 }
 
 // Ghi log vào 10 ô luân phiên để database không tăng vô hạn.
-void sendSensorLogToCloud(float currentTemp, float currentHumi) {
-  if (WiFi.status() != WL_CONNECTED || isnan(currentTemp) || isnan(currentHumi)) return;
+void sendSensorLogToCloud(const SensorSnapshot& sensor) {
+  if (WiFi.status() != WL_CONNECTED) return;
+  const bool hasClimateData = !isnan(sensor.temperature) || !isnan(sensor.humidity);
+  const bool hasSoilData = !isnan(sensor.soilMoisture);
+  if (!hasClimateData && !hasSoilData) return;
   if (!ensureFirebaseAuth()) return;
 
-  StaticJsonDocument<192> logDoc;
-  logDoc["temperature"] = currentTemp;
-  logDoc["humidity"] = currentHumi;
+  StaticJsonDocument<256> logDoc;
+  if (!isnan(sensor.temperature)) logDoc["temperature"] = sensor.temperature;
+  if (!isnan(sensor.humidity)) logDoc["humidity"] = sensor.humidity;
+  if (hasSoilData) {
+    logDoc["soil_moisture_pct"] = sensor.soilMoisture;
+    if (sensor.soilRaw >= 0) logDoc["soil_raw"] = sensor.soilRaw;
+  }
   logDoc["relay_on"] = pumpStateSnapshot();
+  logDoc["soil_relay_on"] = soilPumpStateSnapshot();
   JsonObject timestamp = logDoc["created_at"].to<JsonObject>();
   timestamp[".sv"] = "timestamp";
 
@@ -819,7 +1032,7 @@ void firebaseMaintenanceTask(void* parameter) {
       if (millis() - lastSensorLogTime >= SENSOR_LOG_INTERVAL) {
         lastSensorLogTime = millis();
         const SensorSnapshot latest = sensorSnapshot();
-        sendSensorLogToCloud(latest.temperature, latest.humidity);
+        sendSensorLogToCloud(latest);
       }
     }
 
@@ -850,9 +1063,18 @@ void setup() {
   relayStateNeedsPublish = true;
   portEXIT_CRITICAL(&pumpStateMux);
 
+  pinMode(PIN_SOIL_RELAY, OUTPUT);
+  digitalWrite(PIN_SOIL_RELAY, SOIL_RELAY_OFF);
+  pinMode(PIN_SOIL_MOISTURE, INPUT);
+  analogReadResolution(12);
+  portENTER_CRITICAL(&pumpStateMux);
+  currentSoilRelayState = false;
+  soilRelayStateNeedsPublish = true;
+  portEXIT_CRITICAL(&pumpStateMux);
+
   // Khởi tạo cảm biến DHT11 ở chân D4 (GPIO 4)
   dht.setup(PIN_DHT11, DHTesp::DHT11);
-  Serial.println("[Hardware] Đã khởi tạo DHT11 (D4) và Relay (D18).");
+  Serial.println("[Hardware] DHT11 (GPIO4), relay hiện tại (GPIO18), cảm biến đất (GPIO34) và relay tưới (GPIO27) đã sẵn sàng.");
 
   // Kết nối Wi-Fi
   Serial.printf("[WiFi] Đang kết nối tới %s ", app_secrets::WIFI_SSID);
@@ -884,9 +1106,9 @@ void setup() {
 
   if (firebaseAuthMutex) {
     const BaseType_t streamTaskCreated = xTaskCreatePinnedToCore(
-      firebaseModeStreamTask, "firebase-mode", 12288, nullptr, 1, nullptr, 0);
+      firebaseModeStreamTask, "firebase-control", 12288, nullptr, 1, nullptr, 0);
     if (streamTaskCreated == pdPASS) {
-      Serial.println("[Firebase SSE] Đã khởi chạy luồng nhận lệnh bơm realtime.");
+      Serial.println("[Firebase SSE] Đã khởi chạy luồng nhận lệnh hai bơm realtime.");
     } else {
       Serial.println("[Firebase SSE] Không tạo được task nhận lệnh realtime.");
     }
@@ -917,7 +1139,7 @@ void loop() {
   // Tự động kết nối lại định kỳ nhưng vẫn tiếp tục điều khiển tại chỗ.
   if (!wifiConnected) {
     static unsigned long lastWiFiReconnect = 0;
-    if (millis() - lastWiFiReconnect > 10000) {
+    if (millis() - lastWiFiReconnect > 5000) {
       lastWiFiReconnect = millis();
       Serial.println("[WiFi] Mất kết nối, đang thử kết nối lại...");
       WiFi.reconnect();
@@ -926,32 +1148,42 @@ void loop() {
     setLocalControlMode(MODE_AUTO);
   }
 
-  // 1. Đọc dữ liệu từ DHT11
-  TempAndHumidity data = dht.getTempAndHumidity();
+  // Giữ cách đọc cũ; DHTesp tự giới hạn chu kỳ lấy mẫu bên trong thư viện.
+  const TempAndHumidity data = dht.getTempAndHumidity();
   float temp = data.temperature;
   float humi = data.humidity;
-
   if (dht.getStatus() != DHTesp::ERROR_NONE || isnan(temp) || isnan(humi)) {
     temp = NAN;
     humi = NAN;
-    Serial.println("[DHT11] Đọc cảm biến lỗi; chế độ tự động sẽ giữ bơm tắt.");
   }
+
+  const int soilRaw = readSoilRawAveraged();
+  const SoilPumpConfig soilConfig = soilPumpConfigSnapshot();
+  const float soilMoisture = (soilRaw <= 5 || soilRaw >= 4090)
+      ? NAN
+      : soilMoisturePercent(soilRaw, soilConfig);
 
   portENTER_CRITICAL(&sensorSnapshotMux);
   latestSensor.temperature = temp;
   latestSensor.humidity = humi;
+  latestSensor.soilRaw = soilRaw;
+  latestSensor.soilMoisture = soilMoisture;
   portEXIT_CRITICAL(&sensorSnapshotMux);
 
   // 2. Điều khiển relay tại chỗ trong mỗi vòng lặp (~100 ms).
   // Lệnh mode mới được task SSE cập nhật độc lập, không đợi chu kỳ ghi cảm biến.
   updatePumpState(temp, humi);
+  updateSoilPumpState(soilMoisture);
 
   const unsigned long now = millis();
   if (now - lastStatusPrintTime >= STATUS_PRINT_INTERVAL) {
     lastStatusPrintTime = now;
-    Serial.printf("[Status] Nhiệt độ: %.1f°C | Độ ẩm: %.0f%% | Chế độ: %s | Relay D18: %s\n",
-                  temp, humi, controlModeName(currentMode),
-                  pumpStateSnapshot() ? "HIGH (BẬT)" : "LOW (TẮT)");
+    Serial.printf("[Status] DHT11:%s | Nhiệt độ: %.1f°C | Độ ẩm KK: %.0f%% | SOIL:%s | Đất: %.1f%% (raw %d) | Mode: %s/%s | Relay GPIO18/27: %s/%s\n",
+                  dht.getStatusString(),
+                  temp, humi, isnan(soilMoisture) ? "NO_DATA" : "OK", soilMoisture, soilRaw,
+                  controlModeName(currentMode), controlModeName(currentSoilPumpMode),
+                  pumpStateSnapshot() ? "ON" : "OFF",
+                  soilPumpStateSnapshot() ? "ON" : "OFF");
   }
 
   delay(100);

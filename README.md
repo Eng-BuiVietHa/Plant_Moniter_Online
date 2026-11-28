@@ -4,12 +4,14 @@ Hệ thống giám sát nhiệt độ, độ ẩm và điều khiển máy bơm 
 
 ## Tính năng
 
-- Đọc nhiệt độ và độ ẩm từ DHT11.
+- Đọc nhiệt độ và độ ẩm không khí từ DHT11; đọc độ ẩm đất analog qua ADC1.
 - Điều khiển máy bơm qua relay ở ba chế độ: **Tự động**, **Làm mát/Thủ công**, **Tắt**.
+- Máy bơm tưới thứ hai có chế độ **Tự động**, **Bật tay**, **Tắt** độc lập và có lịch tưới riêng.
+- Bơm tưới tự bật dưới ngưỡng khô, tự dừng tại ngưỡng ẩm cao hơn; lịch (nếu bật) giới hạn thời gian tưới.
 - Chế độ tự động bật bơm khi nhiệt độ đạt ngưỡng, độ ẩm xuống dưới ngưỡng, hoặc đang trong khung giờ hẹn.
 - Ngưỡng mặc định: nhiệt độ ≥ 30°C (giữ nguyên), độ ẩm không khí ≤ 45% (đã hạ từ 60% để bơm ít nhạy hơn với độ ẩm).
 - Tiếp tục điều khiển tự động khi ESP32 mất Wi‑Fi; khi offline, thiết bị ngừng gửi dữ liệu lên Firebase.
-- Nhận lệnh bơm qua Firebase realtime; lưu lịch sử cảm biến khoảng mỗi 15 giây.
+- Nhận lệnh hai bơm qua Firebase realtime; lưu lịch sử cảm biến khoảng mỗi 3 giây.
 - Web app hiển thị biểu đồ 10 lần đo gần nhất và có thể cài như PWA.
 
 ## Phần cứng
@@ -18,7 +20,9 @@ Hệ thống giám sát nhiệt độ, độ ẩm và điều khiển máy bơm 
 
 - ESP32 DevKit V1.
 - Cảm biến DHT11 (module hoặc cảm biến rời).
+- Cảm biến độ ẩm đất analog, khuyến nghị loại điện dung có chân AO.
 - Module relay tương thích tín hiệu điều khiển 3,3 V của ESP32.
+- Module relay thứ hai cho máy bơm tưới.
 - Máy bơm và bộ nguồn phù hợp với điện áp/dòng của máy bơm.
 
 ### Sơ đồ nối ESP32, DHT11 và relay
@@ -30,6 +34,8 @@ flowchart LR
     GND[GND]
     D4[GPIO 4]
     D18[GPIO 18]
+    D34[GPIO 34 / ADC1]
+    D27[GPIO 27]
     VIN[5V / VIN]
   end
 
@@ -47,17 +53,38 @@ flowchart LR
     NO[NO]
   end
 
+  subgraph SOIL[Cảm biến độ ẩm đất analog]
+    SV[VCC]
+    SG[GND]
+    AO[AO]
+  end
+
+  subgraph RELAY2[Module relay tưới]
+    RV2[VCC]
+    RG2[GND]
+    IN2[IN]
+  end
+
   V3 --> DV
   GND --> DG
   GND --> RG
   D4 --> DATA
   D18 --> IN
+  D34 --> AO
+  D27 --> IN2
+  V3 --> SV
+  GND --> SG
+  GND --> RG2
   VIN -. Nguồn relay nếu module yêu cầu 5 V .-> RV
+  VIN -. Nguồn relay nếu module yêu cầu 5 V .-> RV2
 ~~~
 
 - DHT11: VCC nối 3V3, GND nối GND, DATA nối GPIO 4.
 - Relay: IN nối GPIO 18, GND nối chung với ESP32. Cấp VCC theo thông số module; chỉ nối VIN/5V nếu relay cần 5 V.
-- Firmware cấu hình relay active HIGH. Xác nhận module tương thích mức logic 3,3 V và active HIGH; nhiều module kích mức thấp, cần đổi RELAY_ON/RELAY_OFF trong src/main.cpp nếu dùng loại đó.
+- Cảm biến đất analog: AO nối GPIO 34 (ADC1), GND nối GND; cấp nguồn theo tài liệu cảm biến và bảo đảm điện áp AO không vượt mức ESP32 cho phép.
+- Relay máy bơm tưới thứ hai: IN nối GPIO 27, GND nối chung; cấp VCC theo module. Chân GPIO34 chỉ là đầu vào, GPIO27 là ngõ ra điều khiển.
+- Trên ESP32 DevKit V1, không dùng GPIO2 cho AO khi Wi‑Fi hoạt động: GPIO2 thuộc ADC2. Firmware đọc ADC bằng `analogRead()` nên không cần thêm thư viện cảm biến analog.
+- Hai relay mặc định active HIGH. Xác nhận module tương thích mức logic 3,3 V; nếu relay tưới kích mức thấp, đổi riêng SOIL_RELAY_ON/SOIL_RELAY_OFF trong src/main.cpp.
 - DHT11 rời (không phải module) thường cần điện trở kéo lên DATA–3V3; kiểm tra datasheet của linh kiện.
 
 ### Nối máy bơm DC qua tiếp điểm relay
@@ -78,6 +105,8 @@ Dùng tiếp điểm COM và NO để máy bơm mặc định tắt khi relay ch
 flowchart TD
   DHT[DHT11] --> FW[Firmware ESP32: src/main.cpp]
   FW --> RELAY[GPIO 18 / relay / máy bơm]
+  FW --> SOIL[GPIO 34 / cảm biến độ ẩm đất]
+  FW --> RELAY2[GPIO 27 / relay / bơm tưới]
   FW <-->|REST API: cấu hình, trạng thái, nhật ký| DB[(Firebase)]
   WEB[Web app: web-app] <-->|REST + Realtime| DB
   PWA[manifest.json + sw.js] --> WEB
@@ -107,7 +136,9 @@ Plant_Moniter/
 - **Tự động (auto):** bật bơm nếu nhiệt độ >= temp_threshold, hoặc độ ẩm <= humi_threshold, hoặc hẹn giờ đang hoạt động.
 - **Làm mát/Thủ công (manual):** firmware bật relay liên tục.
 - **Tắt (off):** tắt relay.
-- **Mất Wi‑Fi:** ESP32 chuyển sang auto, tiếp tục đọc cảm biến/điều khiển tại chỗ và bỏ qua đồng bộ/gửi log cloud. Nếu vừa mất kết nối sau khi tải cấu hình, ngưỡng còn trong RAM. Nếu khởi động offline, dùng ngưỡng mặc định trong firmware (30 °C, 60%) và hẹn giờ mặc định tắt.
+- **Bơm tưới tự động:** bật khi độ ẩm đất ≤ ngưỡng bật (mặc định 30%); tiếp tục tưới cho đến khi độ ẩm đất ≥ ngưỡng tắt (mặc định 45%). Khi bật lịch tưới, bơm chỉ chạy trong khung giờ đó và khi đất cần nước.
+- **Bơm tưới bật tay/tắt:** điều khiển relay GPIO27 độc lập với relay GPIO18.
+- **Mất Wi‑Fi:** ESP32 chuyển bơm môi trường sang auto, tiếp tục đọc cảm biến/điều khiển tại chỗ và bỏ qua đồng bộ/gửi log cloud. Nếu vừa mất kết nối sau khi tải cấu hình, ngưỡng còn trong RAM. Bơm tưới đất giữ chế độ đã chọn nếu đã nhận cấu hình; nếu khởi động offline, bơm tưới giữ tắt. Ngưỡng mặc định của bơm môi trường trong firmware là 30 °C và 45%; hẹn giờ mặc định tắt.
 - **DHT11 lỗi trong chế độ tự động:** giữ bơm tắt để tránh bật bơm do giá trị cảm biến không hợp lệ.
 - Hẹn giờ cần thời gian đúng. ESP32 lấy giờ NTP qua Wi‑Fi; nếu khởi động hoàn toàn offline, lịch có thể chưa hoạt động cho đến khi đồng bộ giờ.
 
@@ -136,7 +167,9 @@ Plant_Moniter/
 
 ### 2. Cấu trúc dữ liệu
 
-Realtime Database lưu dữ liệu dạng cây JSON, nên không cần tạo bảng hay schema như SQL. Web tự tạo `device_state` cùng các giá trị mặc định khi kết nối lần đầu. ESP32 tạo các node `sensor_logs/0` đến `sensor_logs/9` khi gửi log cảm biến hợp lệ; sau đó cập nhật dữ liệu khoảng mỗi 15 giây. Firmware luân phiên 10 vị trí để dữ liệu không tăng vô hạn.
+Realtime Database lưu dữ liệu dạng cây JSON, nên không cần tạo bảng hay schema như SQL. Web tự tạo `device_state` cùng các giá trị mặc định khi kết nối lần đầu. ESP32 tạo các node `sensor_logs/0` đến `sensor_logs/9` khi gửi log cảm biến hợp lệ; firmware hiện ghi khoảng mỗi 3 giây và luân phiên 10 vị trí để dữ liệu không tăng vô hạn. Log mới có thêm `soil_moisture_pct`, `soil_raw` và `soil_relay_on`; log cũ không có các trường này vẫn được web hỗ trợ.
+
+Các cấu hình tưới trong `device_state`: `soil_pump_mode`, `soil_relay_on`, `soil_start_below_pct`, `soil_stop_above_pct`, `soil_raw_dry`, `soil_raw_wet`, `soil_timer_enabled`, `soil_start_time`, `soil_end_time`.
 
 ### 3. Điền cấu hình Firebase
 
@@ -157,7 +190,7 @@ Firmware gọi Firebase Auth REST để đăng nhập ẩn danh và tự làm m�
 5. Chọn PlatformIO Build, sau đó Upload.
 6. Mở Serial Monitor ở 9600 baud.
 
-Pin được cấu hình trong code: DHT11 ở GPIO 4, relay ở GPIO 18.
+Pin được cấu hình trong code: DHT11 ở GPIO 4, relay máy bơm hiện tại ở GPIO 18, cảm biến đất analog ở GPIO 34 và relay bơm tưới ở GPIO 27.
 
 ### Chạy web app
 
@@ -180,9 +213,9 @@ Không mở trực tiếp bằng file://; service worker cần localhost hoặc 
 - Chọn **Làm mát** để bật bơm thủ công.
 - Chọn **Tắt** để tắt bơm.
 - Chọn **Hẹn giờ** để đặt giờ bắt đầu/kết thúc hằng ngày; hẹn giờ chỉ tác động ở chế độ tự động.
-- Dashboard hiển thị nhiệt độ, độ ẩm, trạng thái kết nối Firebase, relay và tối đa 10 bản ghi gần nhất.
-- ESP32 giữ một luồng Firebase realtime riêng cho lệnh chế độ bơm; ở chế độ thủ công, relay được đổi ngay khi nhận lệnh. Cảm biến vẫn được đọc tại chỗ để điều khiển tự động.
-- Lịch sử cảm biến được ghi khoảng mỗi 15 giây; cấu hình được tải lại khoảng mỗi 15 giây và heartbeat khoảng mỗi 30 giây. Trạng thái relay thực tế được gửi riêng ngay sau khi relay đổi; độ trễ hiển thị còn phụ thuộc mạng.
+- Dashboard hiển thị nhiệt độ, độ ẩm không khí, độ ẩm đất, hai trạng thái relay và tối đa 10 bản ghi gần nhất.
+- ESP32 giữ một luồng Firebase realtime cho chế độ của cả hai bơm; ở chế độ bật tay/tắt, relay tương ứng được đổi ngay khi nhận lệnh. Hai bơm vẫn điều khiển độc lập tại chỗ.
+- Lịch sử cảm biến được ghi khoảng mỗi 3 giây; cấu hình được tải lại khoảng mỗi 15 giây và heartbeat khoảng mỗi 30 giây. Trạng thái hai relay được gửi ngay khi có thay đổi; độ trễ hiển thị còn phụ thuộc mạng.
 - Khi Wi‑Fi của ESP32 mất, thiết bị tự chạy chế độ tự động tại chỗ và ngừng gửi dữ liệu cloud. Khi mạng trở lại, ESP32 thử kết nối lại.
 
 ## Xử lý sự cố
@@ -190,16 +223,20 @@ Không mở trực tiếp bằng file://; service worker cần localhost hoặc 
 | Hiện tượng | Kiểm tra |
 | --- | --- |
 | Web không đọc được dữ liệu | Database URL/Web API Key, Anonymous Auth và Realtime Database Rules |
-| Biểu đồ trống | DHT11 có đọc hợp lệ không; kiểm tra node sensor_logs và chờ lần ghi đầu tiên |
+| Biểu đồ trống | Kiểm tra cảm biến tương ứng, node sensor_logs và chờ lần ghi đầu tiên |
 | Bấm nút nhưng relay không đổi | Kiểm tra Anonymous Auth/Rules và Serial Monitor có dòng `[Firebase SSE] Đã kết nối luồng điều khiển` không |
 | Web không cập nhật tức thời | Kiểm tra listener onValue và lỗi trong Console của trình duyệt |
 | Relay hoạt động ngược | Kiểm tra module active HIGH/LOW và RELAY_ON/RELAY_OFF |
 | Hẹn giờ không chạy | Kiểm tra timer_enabled, khung giờ và NTP |
 | Bơm không chạy tự động | Kiểm tra mode, ngưỡng, DHT11 và relay |
+| Độ ẩm đất không hợp lý | Xem ADC raw trên dashboard/Serial; đặt đầu dò vào đất khô và ướt rồi nhập hai số đó trong Cài đặt tưới để hiệu chuẩn |
+| Bơm tưới auto không chạy | Kiểm tra độ ẩm dưới ngưỡng bật, lịch tưới, thời gian NTP, chế độ bơm tưới và relay GPIO27 |
 
 ## Giới hạn hiện tại
 
 - Khi ESP32 khởi động offline, ngưỡng chỉ dùng giá trị mặc định; cấu hình Firebase được tải khi kết nối lại.
+- Nếu khởi động khi offline, bơm tưới đất giữ chế độ Tắt cho đến khi nhận được cấu hình Firebase. Nếu Wi‑Fi ngắt sau khi đã nhận cấu hình, chế độ đất đã chọn tiếp tục chạy tại chỗ.
+- Giá trị hiệu chuẩn ADC mặc định (khô 3000, ướt 1500) chỉ là điểm khởi đầu; cần đo lại với cảm biến và loại đất thực tế trước khi dùng Auto.
 - Lịch hẹn giờ cần đồng hồ hệ thống đã đồng bộ.
 - Firebase Web API Key là thông tin cấu hình công khai; Security Rules vẫn cần giới hạn quyền phù hợp.
 - Web và ESP32 hiện đăng nhập ẩn danh; chưa giới hạn quyền theo UID của từng người dùng hoặc thiết bị.
