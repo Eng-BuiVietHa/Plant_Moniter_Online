@@ -229,7 +229,7 @@ Không mở trực tiếp bằng file://; service worker cần localhost hoặc 
 | Relay hoạt động ngược | Kiểm tra module active HIGH/LOW và RELAY_ON/RELAY_OFF |
 | Hẹn giờ không chạy | Kiểm tra timer_enabled, khung giờ và NTP |
 | Bơm không chạy tự động | Kiểm tra mode, ngưỡng, DHT11 và relay |
-| Độ ẩm đất không hợp lý | Xem ADC raw trên dashboard/Serial; đặt đầu dò vào đất khô và ướt rồi nhập hai số đó trong Cài đặt tưới để hiệu chuẩn |
+| Độ ẩm đất không hợp lý | Kiểm tra đầu dò và dây nối; thử trên đất khô rồi đất ẩm và hiệu chuẩn cảm biến trước khi bật Auto |
 | Bơm tưới auto không chạy | Kiểm tra độ ẩm dưới ngưỡng bật, lịch tưới, thời gian NTP, chế độ bơm tưới và relay GPIO27 |
 
 ## Giới hạn hiện tại

@@ -23,7 +23,7 @@ const int DAYLIGHT_OFFSET_SEC = 0;
 const int PIN_DHT11 = 4;  // Chân D4 (GPIO 4) nhận dữ liệu từ cảm biến DHT11
 const int PIN_RELAY = 18; // Chân D18 (GPIO 18) xuất tín hiệu điều khiển Relay
 const int PIN_SOIL_MOISTURE = 34; // GPIO34 ADC1 input cho cảm biến đất (AO)
-const int PIN_SOIL_RELAY = 27;    // GPIO27 điều khiển relay máy bơm tưới thứ hai
+const int PIN_SOIL_RELAY = 27 ;    // GPIO27 điều khiển relay máy bơm tưới thứ hai
 
 // Cấu hình Relay kích MỨC CAO (Active HIGH)
 #define RELAY_ON HIGH // Xuất 3.3V - 5V -> Máy bơm BẬT
@@ -601,10 +601,10 @@ void applyFirebaseConfig(const String& payload) {
   }
 
   JsonObject obj = doc.as<JsonObject>();
-  if (!firebaseModeStreamConnected) {
+  if (!firebaseModeStreamConnected && obj.containsKey("mode")) {
     setControlModeFromCloud(obj["mode"] | "off");
   }
-  if (!firebaseSoilModeStreamConnected) {
+  if (!firebaseSoilModeStreamConnected && obj.containsKey("soil_pump_mode")) {
     setSoilPumpModeFromCloud(obj["soil_pump_mode"] | "off");
   }
   PumpConfig config = pumpConfigSnapshot();
@@ -744,15 +744,9 @@ bool dispatchFirebaseSseEvent(FirebaseSseParser& parser) {
         if (state.containsKey("mode")) {
           setControlModeFromCloud(state["mode"] | "off");
           firebaseModeStreamConnected = true;
-        } else if (strcmp(parser.eventName, "put") == 0) {
-          setControlModeFromCloud("off");
-          firebaseModeStreamConnected = true;
         }
         if (state.containsKey("soil_pump_mode")) {
           setSoilPumpModeFromCloud(state["soil_pump_mode"] | "off");
-          firebaseSoilModeStreamConnected = true;
-        } else if (strcmp(parser.eventName, "put") == 0) {
-          setSoilPumpModeFromCloud("off");
           firebaseSoilModeStreamConnected = true;
         }
       } else if (strcmp(path, "/mode") == 0) {
