@@ -11,7 +11,7 @@ Hệ thống giám sát nhiệt độ, độ ẩm và điều khiển máy bơm 
 - Chế độ tự động bật bơm khi nhiệt độ đạt ngưỡng, độ ẩm xuống dưới ngưỡng, hoặc đang trong khung giờ hẹn.
 - Ngưỡng mặc định: nhiệt độ ≥ 30°C (giữ nguyên), độ ẩm không khí ≤ 45% (đã hạ từ 60% để bơm ít nhạy hơn với độ ẩm).
 - Tiếp tục điều khiển tự động khi ESP32 mất Wi‑Fi; khi offline, thiết bị ngừng gửi dữ liệu lên Firebase.
-- Nhận lệnh hai bơm qua Firebase realtime; lưu lịch sử cảm biến khoảng mỗi 3 giây.
+- Nhận lệnh hai bơm qua Firebase realtime; lưu lịch sử cảm biến khoảng mỗi 500 ms khi kết nối Wi‑Fi/Firebase.
 - Web app hiển thị biểu đồ 10 lần đo gần nhất và có thể cài như PWA.
 
 ## Phần cứng
@@ -133,14 +133,43 @@ Plant_Moniter/
 
 ## Logic điều khiển
 
-- **Tự động (auto):** bật bơm nếu nhiệt độ >= temp_threshold, hoặc độ ẩm <= humi_threshold, hoặc hẹn giờ đang hoạt động.
-- **Làm mát/Thủ công (manual):** firmware bật relay liên tục.
-- **Tắt (off):** tắt relay.
-- **Bơm tưới tự động:** bật khi độ ẩm đất ≤ ngưỡng bật (mặc định 30%); tiếp tục tưới cho đến khi độ ẩm đất ≥ ngưỡng tắt (mặc định 45%). Khi bật lịch tưới, bơm chỉ chạy trong khung giờ đó và khi đất cần nước.
+- **Tự động (auto):** bật relay 1 nếu nhiệt độ >= `temp_threshold`, hoặc độ ẩm không khí <= `humi_threshold`, hoặc hẹn giờ đang hoạt động.
+- **Làm mát/Thủ công (manual):** firmware bật relay 1 liên tục.
+- **Tắt (off):** tắt relay 1.
+- **Bơm tưới tự động:** bật relay 2 nếu độ ẩm đất <= `soil_start_below_pct` trong cửa sổ lịch (nếu lịch được bật); tiếp tục tưới cho đến khi độ ẩm đất >= `soil_stop_above_pct`, sau đó tắt.
+- **Bơm tưới bật tay/tắt:** điều khiển relay GPIO27 độc lập với relay GPIO18.
 - **Bơm tưới bật tay/tắt:** điều khiển relay GPIO27 độc lập với relay GPIO18.
 - **Mất Wi‑Fi:** ESP32 chuyển bơm môi trường sang auto, tiếp tục đọc cảm biến/điều khiển tại chỗ và bỏ qua đồng bộ/gửi log cloud. Nếu vừa mất kết nối sau khi tải cấu hình, ngưỡng còn trong RAM. Bơm tưới đất giữ chế độ đã chọn nếu đã nhận cấu hình; nếu khởi động offline, bơm tưới giữ tắt. Ngưỡng mặc định của bơm môi trường trong firmware là 30 °C và 45%; hẹn giờ mặc định tắt.
 - **DHT11 lỗi trong chế độ tự động:** giữ bơm tắt để tránh bật bơm do giá trị cảm biến không hợp lệ.
 - Hẹn giờ cần thời gian đúng. ESP32 lấy giờ NTP qua Wi‑Fi; nếu khởi động hoàn toàn offline, lịch có thể chưa hoạt động cho đến khi đồng bộ giờ.
+
+### Ngưỡng và thời điểm bật/tắt relay
+
+| Tín hiệu điều khiển | Mặc định trong firmware | Điều kiện `BẬT` | Điều kiện `TẮT` |
+| --- | ---: | --- | --- |
+| Relay 1 — máy bơm môi trường, GPIO18 | Tắt khi khởi động | Chế độ manual: luôn bật; chế độ auto: nhiệt độ >= 30 °C, **hoặc** độ ẩm không khí <= 45%, **hoặc** đang trong khung hẹn giờ | Chế độ off: luôn tắt; chế độ auto: nhiệt độ < 30 °C **và** độ ẩm không khí > 45% **và** ngoài khung hẹn giờ |
+| Relay 2 — máy bơm tưới đất, GPIO27 | Tắt khi khởi động | Chế độ manual: luôn bật; chế độ auto: đất hợp lệ, đang trong khung hẹn giờ (nếu lịch được bật) và độ ẩm đất <= 50% | Chế độ off: luôn tắt; chế độ auto: ngoài khung hẹn giờ, hoặc độ ẩm đất >= 80%; relay 2 còn duy trì bật trong vùng 50%–80% |
+
+Các ngưỡng trên là giá trị ban đầu trong RAM. Firebase có thể ghi đè bằng `temp_threshold`, `humi_threshold`, `soil_start_below_pct` và `soil_stop_above_pct` khi đồng bộ cấu hình thành công.
+
+- Relay 1 dùng logic OR: chỉ cần một trong ba điều kiện (nhiệt độ cao, độ ẩm không khí thấp hoặc hẹn giờ) là bật. Không có hysteresis riêng cho relay 1.
+- Relay 2 có hysteresis đất: mặc định bắt đầu tưới tại <= 50% và chỉ dừng tại >= 80%; vùng 50–80% giữ nguyên trạng thái trước đó để giảm bật/tắt liên tục.
+- Nếu đo độ ẩm đất ra `NAN`, relay 2 sẽ tắt trong chế độ auto và không tưới. ADC ngoài khoảng hợp lệ (`<= 5` hoặc `>= 4090`) cũng được coi là không có dữ liệu.
+- Công thức độ ẩm đất hiện dùng `rawDry = 3000`, `rawWet = 1500`: phần trăm = (3000 - raw) * 100 / (3000 - 1500), sau đó giới hạn 0–100%. Cần hiệu chuẩn lại hai giá trị này theo cảm biến và loại đất thực tế.
+- Hai relay mặc định là active HIGH: relay 1 bật ở GPIO18 = HIGH và tắt ở LOW; relay 2 bật ở GPIO27 = HIGH và tắt ở LOW. Nếu module là active LOW, thay riêng `RELAY_ON/RELAY_OFF` và `SOIL_RELAY_ON/SOIL_RELAY_OFF` trong `src/main.cpp`.
+
+### Chu kỳ đọc và chu kỳ gửi dữ liệu
+
+| Hoạt động | Chu kỳ thực tế trong firmware |
+| --- | --- |
+| Vòng lặp điều khiển/đọc cảm biến | Khoảng 100 ms |
+| Ghi bản ghi `sensor_logs/<0-9>` lên Firebase | Khoảng 500 ms/lần (khoảng 2 lần/giây), khi kết nối và xác thực Firebase thành công |
+| Tải/làm mới cấu hình `device_state` | Ngay khi task maintenance bắt đầu và sau đó khoảng 15 giây/lần |
+| Gửi heartbeat và trạng thái relay | Heartbeat khoảng 30 giây/lần; relay có thay đổi được gửi ngay, retry tối đa khoảng 1 giây/lần nếu chưa thành công |
+| In trạng thái ra Serial Monitor | Khoảng 3 giây/lần ở baud 9600 |
+| Thử kết nối lại Wi‑Fi | Khoảng 5 giây/lần khi đang mất kết nối |
+
+Khi gửi log cảm biến thành công, firmware ghi luân phiên vào 10 node `sensor_logs/0` đến `sensor_logs/9`, không tăng vô hạn lịch sử. Mỗi bản ghi chỉ gửi các cảm biến có dữ liệu hợp lệ và kèm `relay_on`, `soil_relay_on`, `soil_raw` cùng timestamp server. Vì chu kỳ gửi phụ thuộc mạng/Firebase và DHT11 có giới hạn chu kỳ đọc riêng, thời gian hiển thị thực tế có thể dài hơn khoảng 500 ms trong điều kiện mất mạng hoặc DHT trả dữ liệu lỗi.
 
 ## Cấu hình Firebase Realtime Database
 
@@ -167,7 +196,7 @@ Plant_Moniter/
 
 ### 2. Cấu trúc dữ liệu
 
-Realtime Database lưu dữ liệu dạng cây JSON, nên không cần tạo bảng hay schema như SQL. Web tự tạo `device_state` cùng các giá trị mặc định khi kết nối lần đầu. ESP32 tạo các node `sensor_logs/0` đến `sensor_logs/9` khi gửi log cảm biến hợp lệ; firmware hiện ghi khoảng mỗi 3 giây và luân phiên 10 vị trí để dữ liệu không tăng vô hạn. Log mới có thêm `soil_moisture_pct`, `soil_raw` và `soil_relay_on`; log cũ không có các trường này vẫn được web hỗ trợ.
+Realtime Database lưu dữ liệu dạng cây JSON, nên không cần tạo bảng hay schema như SQL. Web tự tạo `device_state` cùng các giá trị mặc định khi kết nối lần đầu. ESP32 tạo các node `sensor_logs/0` đến `sensor_logs/9` khi gửi log cảm biến hợp lệ; firmware ghi khoảng mỗi 500 ms và luân phiên 10 vị trí để dữ liệu không tăng vô hạn. Log mới có thêm `soil_moisture_pct`, `soil_raw` và `soil_relay_on`; log cũ không có các trường này vẫn được web hỗ trợ.
 
 Các cấu hình tưới trong `device_state`: `soil_pump_mode`, `soil_relay_on`, `soil_start_below_pct`, `soil_stop_above_pct`, `soil_raw_dry`, `soil_raw_wet`, `soil_timer_enabled`, `soil_start_time`, `soil_end_time`.
 
@@ -215,7 +244,7 @@ Không mở trực tiếp bằng file://; service worker cần localhost hoặc 
 - Chọn **Hẹn giờ** để đặt giờ bắt đầu/kết thúc hằng ngày; hẹn giờ chỉ tác động ở chế độ tự động.
 - Dashboard hiển thị nhiệt độ, độ ẩm không khí, độ ẩm đất, hai trạng thái relay và tối đa 10 bản ghi gần nhất.
 - ESP32 giữ một luồng Firebase realtime cho chế độ của cả hai bơm; ở chế độ bật tay/tắt, relay tương ứng được đổi ngay khi nhận lệnh. Hai bơm vẫn điều khiển độc lập tại chỗ.
-- Lịch sử cảm biến được ghi khoảng mỗi 3 giây; cấu hình được tải lại khoảng mỗi 15 giây và heartbeat khoảng mỗi 30 giây. Trạng thái hai relay được gửi ngay khi có thay đổi; độ trễ hiển thị còn phụ thuộc mạng.
+- Lịch sử cảm biến được ghi khoảng mỗi 500 ms; cấu hình được tải lại khoảng mỗi 15 giây và heartbeat khoảng mỗi 30 giây. Trạng thái hai relay được gửi ngay khi có thay đổi; độ trễ hiển thị còn phụ thuộc mạng.
 - Khi Wi‑Fi của ESP32 mất, thiết bị tự chạy chế độ tự động tại chỗ và ngừng gửi dữ liệu cloud. Khi mạng trở lại, ESP32 thử kết nối lại.
 
 ## Xử lý sự cố

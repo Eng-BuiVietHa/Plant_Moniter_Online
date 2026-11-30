@@ -58,8 +58,8 @@ PumpConfig pumpConfig;
 portMUX_TYPE pumpConfigMux = portMUX_INITIALIZER_UNLOCKED;
 
 struct SoilPumpConfig {
-  float startBelowPct = 30.0f;
-  float stopAbovePct = 45.0f;
+  float startBelowPct = 50.0f;
+  float stopAbovePct = 80.0f;
   int rawDry = 3000;
   int rawWet = 1500;
   bool timerEnabled = false;
@@ -93,7 +93,7 @@ bool isSoilTimerActive(const SoilPumpConfig& config);
 float soilMoisturePercent(int rawValue, const SoilPumpConfig& config);
 
 unsigned long lastSensorLogTime = 0;
-const unsigned long SENSOR_LOG_INTERVAL = 3000; // Ghi nhật ký cảm biến mỗi 3 giây
+const unsigned long SENSOR_LOG_INTERVAL = 500; // Ghi nhật ký cảm biến khoảng mỗi 500 ms
 uint8_t sensorLogSlot = 0;
 unsigned long lastStatusPrintTime = 0;
 const unsigned long STATUS_PRINT_INTERVAL = 3000;
