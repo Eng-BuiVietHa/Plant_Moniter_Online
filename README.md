@@ -164,8 +164,8 @@ Các ngưỡng trên là giá trị ban đầu trong RAM. Firebase có thể ghi
 | --- | --- |
 | Vòng lặp điều khiển/đọc cảm biến | Khoảng 100 ms |
 | Ghi bản ghi `sensor_logs/<0-9>` lên Firebase | Khoảng 500 ms/lần (khoảng 2 lần/giây), khi kết nối và xác thực Firebase thành công |
-| Tải/làm mới cấu hình `device_state` | Ngay khi task maintenance bắt đầu và sau đó khoảng 15 giây/lần |
-| Gửi heartbeat và trạng thái relay | Heartbeat khoảng 30 giây/lần; relay có thay đổi được gửi ngay, retry tối đa khoảng 1 giây/lần nếu chưa thành công |
+| Tải/làm mới cấu hình `device_state` | Ngay khi task maintenance bắt đầu và sau đó khoảng 5 giây/lần |
+| Gửi heartbeat và trạng thái relay | Heartbeat khoảng 5 giây/lần; relay có thay đổi được gửi ngay, retry tối đa khoảng 1 giây/lần nếu chưa thành công |
 | In trạng thái ra Serial Monitor | Khoảng 3 giây/lần ở baud 9600 |
 | Thử kết nối lại Wi‑Fi | Khoảng 5 giây/lần khi đang mất kết nối |
 
@@ -244,7 +244,7 @@ Không mở trực tiếp bằng file://; service worker cần localhost hoặc 
 - Chọn **Hẹn giờ** để đặt giờ bắt đầu/kết thúc hằng ngày; hẹn giờ chỉ tác động ở chế độ tự động.
 - Dashboard hiển thị nhiệt độ, độ ẩm không khí, độ ẩm đất, hai trạng thái relay và tối đa 10 bản ghi gần nhất.
 - ESP32 giữ một luồng Firebase realtime cho chế độ của cả hai bơm; ở chế độ bật tay/tắt, relay tương ứng được đổi ngay khi nhận lệnh. Hai bơm vẫn điều khiển độc lập tại chỗ.
-- Lịch sử cảm biến được ghi khoảng mỗi 500 ms; cấu hình được tải lại khoảng mỗi 15 giây và heartbeat khoảng mỗi 30 giây. Trạng thái hai relay được gửi ngay khi có thay đổi; độ trễ hiển thị còn phụ thuộc mạng.
+- Lịch sử cảm biến được ghi khoảng mỗi 500 ms; cấu hình được tải lại khoảng mỗi 1 giây và heartbeat khoảng mỗi 1 giây. Trạng thái hai relay được gửi ngay khi có thay đổi; độ trễ hiển thị còn phụ thuộc mạng.
 - Khi Wi‑Fi của ESP32 mất, thiết bị tự chạy chế độ tự động tại chỗ và ngừng gửi dữ liệu cloud. Khi mạng trở lại, ESP32 thử kết nối lại.
 
 ## Xử lý sự cố

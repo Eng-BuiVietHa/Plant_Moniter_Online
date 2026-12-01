@@ -995,8 +995,8 @@ void sendSensorLogToCloud(const SensorSnapshot& sensor) {
 // Các request HTTPS định kỳ chạy riêng để không chặn vòng lặp điều khiển relay.
 void firebaseMaintenanceTask(void* parameter) {
   (void)parameter;
-  const unsigned long configInterval = 15000;
-  const unsigned long heartbeatInterval = 30000;
+  const unsigned long configInterval = 1000;
+  const unsigned long heartbeatInterval = 1000;
   bool didConfigSync = false;
   bool didHeartbeat = false;
   unsigned long lastConfigSync = 0;
